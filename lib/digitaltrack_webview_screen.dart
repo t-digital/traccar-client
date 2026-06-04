@@ -416,8 +416,12 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         window.__dtSensorLastOrientationLogTs = 0;
         window.__dtSensorLastOrientationSource = null;
         window.__dtSensorLastOrientationBearing = null;
+        window.__dtSensorVerbose = false;
 
         function logSensor(type, payload) {
+          if (!window.__dtSensorVerbose && type !== 'bridge') {
+            return;
+          }
           try {
             var text = '';
             try {
@@ -667,6 +671,9 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         }
 
         function logNative(type, payload) {
+          if (!window.__dtSensorVerbose && type !== 'bridge-native' && type !== 'native-wins') {
+            return;
+          }
           try {
             console.log('[DT_SENSOR][' + type + '] ' + JSON.stringify(payload || {}));
           } catch (_) {}
