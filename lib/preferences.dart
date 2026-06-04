@@ -11,6 +11,7 @@ class Preferences {
 
   static const String id = 'id';
   static const String url = 'url';
+  static const String webviewUrl = 'webview_url';
   static const String accuracy = 'accuracy';
   static const String distance = 'distance';
   static const String interval = 'interval';
@@ -32,13 +33,14 @@ class Preferences {
           : SharedPreferencesOptions(),
       cacheOptions: SharedPreferencesWithCacheOptions(
         allowList: {
-          id, url, accuracy, distance, interval, angle, buffer, wakelock, stopDetection, password,
+          id, url, webviewUrl, accuracy, distance, interval, angle, buffer, wakelock, stopDetection, password,
         },
       ),
     );
     if (instance.getString(id) == null) {
       await instance.setString(id, (Random().nextInt(90000000) + 10000000).toString());
       await instance.setString(url, 'http://demo.traccar.org:5055');
+      await instance.setString(webviewUrl, 'https://digital-track.com/');
       await instance.setString(accuracy, 'medium');
       await instance.setInt(interval, 300);
       await instance.setInt(distance, 75);

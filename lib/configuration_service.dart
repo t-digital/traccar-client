@@ -13,6 +13,7 @@ class ConfigurationService {
     }
     final parameters = uri.queryParameters;
     await _applyStringParameter(parameters, Preferences.id);
+    await _applyStringParameter(parameters, Preferences.webviewUrl);
     await _applyStringParameter(parameters, Preferences.accuracy);
     await _applyIntParameter(parameters, Preferences.distance);
     await _applyIntParameter(parameters, Preferences.interval);

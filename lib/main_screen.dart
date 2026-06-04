@@ -6,6 +6,7 @@ import 'package:traccar_client/main.dart';
 import 'package:traccar_client/password_service.dart';
 import 'package:traccar_client/preferences.dart';
 
+import 'digitaltrack_webview_screen.dart';
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';
 import 'settings_screen.dart';
@@ -153,6 +154,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                     }
                   },
                   child: Text(AppLocalizations.of(context)!.settingsButton),
+                ),
+                FilledButton.tonal(
+                  onPressed: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const DigitalTrackWebviewScreen()));
+                  },
+                  child: const Text('DigitalTrack WebView'),
                 ),
               ],
             ),
