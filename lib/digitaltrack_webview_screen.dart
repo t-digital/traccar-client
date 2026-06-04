@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_compass/flutter_compass.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -27,6 +28,9 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   bool _hasLoadError = false;
   String _loadErrorMessage = '';
   Timer? _trackingSyncTimer;
+  StreamSubscription<CompassEvent>? _nativeHeadingSubscription;
+  double? _lastNativeHeadingDegrees;
+  bool _nativeOrientationBridgeReady = false;
 
   @override
   void initState() {
@@ -48,8 +52,10 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
           },
           onPageFinished: (_) async {
             await _injectCompatibilityBridge();
+            await _injectNativeOrientationBridge();
             await _injectSensorDiagnosticsBridge();
             await _injectFlutterAppEntryButton();
+            await _pushLatestNativeHeadingToWeb();
             await _pushTrackingStateToWeb();
             if (!mounted) return;
             setState(() {
@@ -76,6 +82,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
 
     _configurePlatformSpecificWebView();
     _ensureLocationPermissionForWebView();
+    _startNativeHeadingBridge();
 
     _trackingSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       await _pushTrackingStateToWeb();
@@ -118,7 +125,22 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   @override
   void dispose() {
     _trackingSyncTimer?.cancel();
+    _nativeHeadingSubscription?.cancel();
     super.dispose();
+  }
+
+  void _startNativeHeadingBridge() {
+    _nativeHeadingSubscription?.cancel();
+    _nativeHeadingSubscription = FlutterCompass.events?.listen((event) {
+      final heading = event.heading;
+      if (heading == null || heading.isNaN || heading.isInfinite) {
+        return;
+      }
+
+      final normalizedHeading = ((heading % 360.0) + 360.0) % 360.0;
+      _lastNativeHeadingDegrees = normalizedHeading;
+      unawaited(_pushNativeHeadingToWeb(normalizedHeading));
+    });
   }
 
   Future<void> _injectCompatibilityBridge() async {
@@ -442,6 +464,195 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
     ''';
 
     await _controller.runJavaScript(script);
+  }
+
+  Future<void> _injectNativeOrientationBridge() async {
+    const script = '''
+      (function() {
+        if (window.__dtNativeOrientationBridgeInstalled) {
+          return;
+        }
+
+        window.__dtNativeOrientationBridgeInstalled = true;
+
+        function isFiniteNumber(value) {
+          return typeof value === 'number' && isFinite(value);
+        }
+
+        function normalizeHeading(value) {
+          var n = Number(value);
+          if (!isFiniteNumber(n)) {
+            return null;
+          }
+          n = ((n % 360) + 360) % 360;
+          return n;
+        }
+
+        function logNative(type, payload) {
+          try {
+            console.log('[DT_SENSOR][' + type + '] ' + JSON.stringify(payload || {}));
+          } catch (_) {}
+        }
+
+        window.__dtNativeOrientationState = {
+          enabled: true,
+          lockNativeWins: true,
+          lastHeading: null,
+          lastSource: null,
+          lastUpdateTs: 0
+        };
+
+        function applyNativeHeading(heading, source) {
+          var state = window.__dtNativeOrientationState;
+
+          if (typeof window.updateMapOrientation === 'function') {
+            window.updateMapOrientation(heading, source || 'native');
+            return 'updateMapOrientation';
+          }
+
+          if (typeof window.simulateDeviceOrientation === 'function') {
+            window.simulateDeviceOrientation(heading, source || 'native');
+            return 'simulateDeviceOrientation';
+          }
+
+          try {
+            var evt = new CustomEvent('dt-native-heading', {
+              detail: {
+                headingDegrees: heading,
+                source: source || 'native'
+              }
+            });
+            window.dispatchEvent(evt);
+            return 'dt-native-heading-event';
+          } catch (_) {
+            return 'none';
+          }
+        }
+
+        function wrapNativeWins() {
+          if (typeof window.updateMapOrientation !== 'function') {
+            return;
+          }
+
+          if (window.updateMapOrientation.__dtNativeWinsWrapped) {
+            return;
+          }
+
+          var originalUpdateMapOrientation = window.updateMapOrientation;
+          var wrapped = function(targetDegrees, source) {
+            var state = window.__dtNativeOrientationState;
+            var normalizedSource = (source || '').toString();
+
+            if (state && state.enabled && state.lockNativeWins && normalizedSource.indexOf('native') !== 0) {
+              var ageMs = Date.now() - (state.lastUpdateTs || 0);
+              if (isFiniteNumber(state.lastHeading) && ageMs >= 0 && ageMs < 2500) {
+                logNative('native-wins', {
+                  droppedSource: normalizedSource || 'unknown',
+                  droppedTarget: targetDegrees,
+                  forcedHeading: state.lastHeading,
+                  ageMs: ageMs
+                });
+                return originalUpdateMapOrientation.call(this, state.lastHeading, 'native-lock');
+              }
+            }
+
+            return originalUpdateMapOrientation.apply(this, arguments);
+          };
+
+          wrapped.__dtNativeWinsWrapped = true;
+          window.updateMapOrientation = wrapped;
+        }
+
+        window.DigitalTrackNativeOrientation = {
+          setEnabled: function(enabled) {
+            window.__dtNativeOrientationState.enabled = !!enabled;
+          },
+          setLockNativeWins: function(lockEnabled) {
+            window.__dtNativeOrientationState.lockNativeWins = !!lockEnabled;
+          },
+          getState: function() {
+            return Object.assign({}, window.__dtNativeOrientationState);
+          },
+          ingestHeading: function(headingDegrees, source) {
+            var normalized = normalizeHeading(headingDegrees);
+            if (!isFiniteNumber(normalized)) {
+              return false;
+            }
+
+            var state = window.__dtNativeOrientationState;
+            state.lastHeading = normalized;
+            state.lastSource = source || 'native';
+            state.lastUpdateTs = Date.now();
+
+            logNative('native-heading', {
+              headingDegrees: normalized,
+              source: state.lastSource,
+              lockNativeWins: !!state.lockNativeWins,
+              enabled: !!state.enabled
+            });
+
+            if (!state.enabled) {
+              return true;
+            }
+
+            var strategy = applyNativeHeading(normalized, state.lastSource);
+            logNative('native-apply', {
+              strategy: strategy,
+              headingDegrees: normalized,
+              source: state.lastSource
+            });
+
+            return true;
+          }
+        };
+
+        wrapNativeWins();
+        logNative('bridge-native', { status: 'installed' });
+
+        var rehookCounter = 0;
+        var rehookTimer = setInterval(function() {
+          rehookCounter += 1;
+          wrapNativeWins();
+          if (rehookCounter >= 30) {
+            clearInterval(rehookTimer);
+            logNative('bridge-native', { status: 'stable' });
+          }
+        }, 1000);
+      })();
+    ''';
+
+    await _controller.runJavaScript(script);
+    _nativeOrientationBridgeReady = true;
+  }
+
+  Future<void> _pushLatestNativeHeadingToWeb() async {
+    final heading = _lastNativeHeadingDegrees;
+    if (heading == null) {
+      return;
+    }
+    await _pushNativeHeadingToWeb(heading);
+  }
+
+  Future<void> _pushNativeHeadingToWeb(double headingDegrees) async {
+    if (!_nativeOrientationBridgeReady) {
+      return;
+    }
+
+    final heading = headingDegrees.toStringAsFixed(2);
+    final script = '''
+      (function() {
+        if (!window.DigitalTrackNativeOrientation || typeof window.DigitalTrackNativeOrientation.ingestHeading !== 'function') {
+          return;
+        }
+        window.DigitalTrackNativeOrientation.ingestHeading($heading, 'native-flutter-compass');
+      })();
+    ''';
+
+    try {
+      await _controller.runJavaScript(script);
+    } catch (_) {
+      // Ignore transient errors during page navigation.
+    }
   }
 
   Future<void> _ensureServiceWorkerRegistration() async {
