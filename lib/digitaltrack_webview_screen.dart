@@ -446,10 +446,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
 
             var originalUpdateMapOrientation = window.updateMapOrientation;
             var wrappedUpdateMapOrientation = function(targetDegrees, source) {
-              maybeLogOrientation('orientation', {
-                source: source || 'unknown',
-                targetBearingDegrees: targetDegrees
-              }, 250);
+              // Intentionally suppress high-frequency orientation logs to reduce noise.
               return originalUpdateMapOrientation.apply(this, arguments);
             };
 
