@@ -151,6 +151,26 @@ Changes:
 - Editable setting row available in settings.
 - URI config ingestion supports `webview_url`.
 
+### 4.1) Login/session code sync to Device ID (new)
+
+File updated:
+
+- lib/digitaltrack_webview_screen.dart
+
+Implemented:
+
+- Added session sync routine that reads user code from web session:
+  - cookie `reg-user`
+  - fallback `localStorage['reg-user']`
+  - fallback `sessionStorage['reg-user']`
+- When a valid value exists, it is written to:
+  - `Preferences.id` (`Identificativo dispositivo` in settings)
+- Sync triggers:
+  - after each page load (`onPageFinished`)
+  - periodic sync timer
+  - bridge command `syncSession`
+- If device ID changes, tracking is restarted to apply new identifier.
+
 ### 5) Main screen navigation adjustments
 
 File updated:

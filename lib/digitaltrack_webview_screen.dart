@@ -32,6 +32,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
   StreamSubscription<CompassEvent>? _nativeHeadingSubscription;
   double? _lastNativeHeadingDegrees;
   bool _nativeOrientationBridgeReady = false;
+  bool _isSyncingSessionId = false;
   double? _lastNativeHeadingSentDegrees;
   int _lastNativeHeadingSentAtMs = 0;
 
@@ -63,6 +64,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             await _injectSensorDiagnosticsBridge();
             await _injectFlutterAppEntryButton();
             await _pushLatestNativeHeadingToWeb();
+            await _syncDeviceIdFromWebSession();
             await _pushTrackingStateToWeb();
             if (!mounted) return;
             setState(() {
@@ -93,6 +95,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
 
     _trackingSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       await _pushTrackingStateToWeb();
+      await _syncDeviceIdFromWebSession();
     });
   }
 
@@ -163,6 +166,86 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     }
 
     await _controller.loadRequest(Uri.parse(_currentUrl));
+  }
+
+  Future<void> _syncDeviceIdFromWebSession() async {
+    if (_isSyncingSessionId) {
+      return;
+    }
+
+    _isSyncingSessionId = true;
+    try {
+      const script = '''
+        (function() {
+          function getCookie(name) {
+            var escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            var match = document.cookie.match(new RegExp('(?:^|; )' + escaped + '=([^;]*)'));
+            return match ? decodeURIComponent(match[1]) : '';
+          }
+
+          var value = getCookie('reg-user');
+          if (value) {
+            return value;
+          }
+
+          try {
+            var fromLocalStorage = localStorage.getItem('reg-user') || '';
+            if (fromLocalStorage) {
+              return fromLocalStorage;
+            }
+          } catch (_) {}
+
+          try {
+            var fromSessionStorage = sessionStorage.getItem('reg-user') || '';
+            if (fromSessionStorage) {
+              return fromSessionStorage;
+            }
+          } catch (_) {}
+
+          return '';
+        })();
+      ''';
+
+      final result = await _controller.runJavaScriptReturningResult(script);
+      final regUserCode = _extractJsString(result).trim();
+      if (regUserCode.isEmpty) {
+        return;
+      }
+
+      final currentId = (Preferences.instance.getString(Preferences.id) ?? '').trim();
+      if (currentId == regUserCode) {
+        return;
+      }
+
+      await Preferences.instance.setString(Preferences.id, regUserCode);
+      await GeolocationService.restartIfTracking();
+    } catch (_) {
+      // Ignore transient script errors while navigating.
+    } finally {
+      _isSyncingSessionId = false;
+    }
+  }
+
+  String _extractJsString(Object? value) {
+    if (value == null) {
+      return '';
+    }
+
+    String text = value.toString().trim();
+    if (text.isEmpty || text == 'null' || text == 'undefined') {
+      return '';
+    }
+
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is String) {
+        return decoded;
+      }
+    } catch (_) {
+      // Keep original text when it is not a JSON-encoded string.
+    }
+
+    return text;
   }
 
   void _startNativeHeadingBridge() {
@@ -818,8 +901,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         await GeolocationService.restartIfTracking();
         return;
       case 'syncSession':
-        // Session cookie sync is only relevant in native DigitalTrack Android app.
-        // Ignore safely in Flutter integration.
+        await _syncDeviceIdFromWebSession();
         return;
       case 'openTraccarClient':
         if (!mounted) {
