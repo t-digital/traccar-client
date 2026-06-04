@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'geolocation_service.dart';
 import 'main_screen.dart';
@@ -56,9 +59,45 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
       )
       ..loadRequest(Uri.parse(_currentUrl));
 
+    _configurePlatformSpecificWebView();
+    _ensureLocationPermissionForWebView();
+
     _trackingSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       await _pushTrackingStateToWeb();
     });
+  }
+
+  Future<void> _configurePlatformSpecificWebView() async {
+    if (!Platform.isAndroid) {
+      return;
+    }
+
+    final platformController = _controller.platform;
+    if (platformController is! AndroidWebViewController) {
+      return;
+    }
+
+    await AndroidWebViewController.enableDebugging(true);
+    await platformController.setGeolocationPermissionsPromptCallbacks(
+      onShowPrompt: (request) async {
+        final status = await Permission.locationWhenInUse.status;
+        if (!status.isGranted) {
+          final requested = await Permission.locationWhenInUse.request();
+          if (!requested.isGranted) {
+            return const GeolocationPermissionsResponse(allow: false, retain: false);
+          }
+        }
+        return const GeolocationPermissionsResponse(allow: true, retain: true);
+      },
+    );
+  }
+
+  Future<void> _ensureLocationPermissionForWebView() async {
+    final status = await Permission.locationWhenInUse.status;
+    if (status.isGranted) {
+      return;
+    }
+    await Permission.locationWhenInUse.request();
   }
 
   @override
@@ -176,6 +215,32 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
     await _controller.runJavaScript(script);
   }
 
+  Future<void> _ensureServiceWorkerRegistration() async {
+    const script = '''
+      (function() {
+        if (!window.__digitalTrackFlutterApp) return;
+        if (!('serviceWorker' in navigator)) return;
+        if (!location || !location.origin || location.origin.indexOf('http://localhost:8088') !== 0) return;
+
+        function tryRegister(path) {
+          return navigator.serviceWorker.register(path).catch(function() { return null; });
+        }
+
+        navigator.serviceWorker.getRegistration().then(function(reg) {
+          if (reg) return reg;
+          return tryRegister('/service-worker.js').then(function(r) {
+            if (r) return r;
+            return tryRegister('/sw.js');
+          });
+        }).catch(function() {
+          return null;
+        });
+      })();
+    ''';
+
+    await _controller.runJavaScript(script);
+  }
+
   Future<void> _handleWebCommand(String rawMessage) async {
     var command = rawMessage;
 
@@ -239,6 +304,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
     ''';
 
     await _controller.runJavaScript(script);
+    await _ensureServiceWorkerRegistration();
   }
 
   String _escapeJsString(String input) {
