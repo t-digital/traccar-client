@@ -11,6 +11,7 @@ import 'package:traccar_client/push_service.dart';
 import 'package:traccar_client/quick_actions.dart';
 
 import 'configuration_service.dart';
+import 'digitaltrack_webview_screen.dart';
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';
 import 'main_screen.dart';
@@ -119,7 +120,7 @@ class _MainAppState extends State<MainApp> {
       home: Stack(
         children: const [
           QuickActionsInitializer(),
-          MainScreen(),
+          DigitalTrackWebviewScreen(showAppBar: false),
         ],
       ),
     );
