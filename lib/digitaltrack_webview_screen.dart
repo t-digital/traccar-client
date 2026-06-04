@@ -21,7 +21,8 @@ class DigitalTrackWebviewScreen extends StatefulWidget {
   State<DigitalTrackWebviewScreen> createState() => _DigitalTrackWebviewScreenState();
 }
 
-class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
+class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
+  with WidgetsBindingObserver {
   late final WebViewController _controller;
   late String _currentUrl;
   bool _isLoading = true;
@@ -40,6 +41,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentUrl = _sanitizeUrl(
       Preferences.instance.getString(Preferences.webviewUrl),
       fallback: 'http://localhost:8088/',
@@ -129,9 +131,38 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _trackingSyncTimer?.cancel();
     _nativeHeadingSubscription?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncConfiguredWebviewUrl());
+    }
+  }
+
+  Future<void> _syncConfiguredWebviewUrl() async {
+    final configuredUrl = _sanitizeUrl(
+      Preferences.instance.getString(Preferences.webviewUrl),
+      fallback: _currentUrl,
+    );
+
+    if (configuredUrl == _currentUrl) {
+      return;
+    }
+
+    _currentUrl = configuredUrl;
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _hasLoadError = false;
+      });
+    }
+
+    await _controller.loadRequest(Uri.parse(_currentUrl));
   }
 
   void _startNativeHeadingBridge() {
@@ -284,6 +315,8 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
         window.__dtSensorDiagnosticsInstalled = true;
         window.__dtSensorDiagnosticsRehookCount = 0;
         window.__dtSensorLastOrientationLogTs = 0;
+        window.__dtSensorLastOrientationSource = null;
+        window.__dtSensorLastOrientationBearing = null;
 
         function logSensor(type, payload) {
           try {
@@ -299,6 +332,33 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
 
         function maybeLogOrientation(type, payload, throttleMs) {
           var now = Date.now();
+
+          if (type === 'orientation' && payload) {
+            var source = (payload.source || '').toString();
+            var bearing = Number(payload.targetBearingDegrees);
+            var lastSource = window.__dtSensorLastOrientationSource;
+            var lastBearing = Number(window.__dtSensorLastOrientationBearing);
+            var hasLastBearing = Number.isFinite(lastBearing);
+            var hasBearing = Number.isFinite(bearing);
+
+            if (hasBearing && hasLastBearing && source === lastSource) {
+              var diff = Math.abs(bearing - lastBearing) % 360;
+              if (diff > 180) {
+                diff = 360 - diff;
+              }
+
+              // Skip near-identical orientation samples when arriving too frequently.
+              if (diff < 0.2 && now - (window.__dtSensorLastOrientationLogTs || 0) < 900) {
+                return;
+              }
+            }
+
+            if (hasBearing) {
+              window.__dtSensorLastOrientationBearing = bearing;
+            }
+            window.__dtSensorLastOrientationSource = source;
+          }
+
           if (now - (window.__dtSensorLastOrientationLogTs || 0) < (throttleMs || 0)) {
             return;
           }
@@ -389,7 +449,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
               maybeLogOrientation('orientation', {
                 source: source || 'unknown',
                 targetBearingDegrees: targetDegrees
-              }, 0);
+              }, 250);
               return originalUpdateMapOrientation.apply(this, arguments);
             };
 

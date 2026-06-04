@@ -16,6 +16,10 @@ Date:
 
 - 2026-06-04
 
+Status:
+
+- Updated with native heading bridge and localhost reverse validation.
+
 ## Current Architecture
 
 ### Source apps
@@ -72,6 +76,33 @@ Current features:
 - Service worker behavior support attempt:
   - Tries registration for localhost pages (`/service-worker.js`, fallback `/sw.js`).
 
+### 2.1) Native orientation channel and lock policy (new)
+
+File updated:
+
+- lib/digitaltrack_webview_screen.dart
+
+Implemented:
+
+- Added native heading stream from Flutter (`flutter_compass`).
+- Injected native orientation bridge into WebView:
+  - `window.DigitalTrackNativeOrientation.ingestHeading(...)`
+  - `window.DigitalTrackNativeOrientation.setEnabled(...)`
+  - `window.DigitalTrackNativeOrientation.setLockNativeWins(...)`
+  - `window.DigitalTrackNativeOrientation.getState()`
+- Added strict `native wins` behavior:
+  - When native heading is recent and lock enabled, non-native orientation updates are overridden.
+- Native apply strategy order:
+  1. `updateMapOrientation(...)` when available
+  2. `simulateDeviceOrientation(...)` when available
+  3. synthetic `deviceorientation` / `deviceorientationabsolute`
+  4. fallback custom event `dt-native-heading`
+
+Observed runtime result (latest):
+
+- Active source is native (`native-flutter-compass`).
+- Localhost page receives native updates and applies them through `updateMapOrientation`.
+
 ### 3) Friendly offline/error UX (latest improvement)
 
 File updated:
@@ -88,6 +119,22 @@ Implemented:
   - `Apri Traccar Client` button
 - Error panel persistence fix:
   - Prevents flicker/disappearance caused by intermediate WebView lifecycle events.
+
+### 3.1) Settings URL sync on resume (new)
+
+File updated:
+
+- lib/digitaltrack_webview_screen.dart
+
+Implemented:
+
+- Added lifecycle observer to detect app resume.
+- On resume, WebView URL is re-read from `Preferences.webview_url`.
+- If changed (for example after editing settings), WebView auto-reloads the new URL.
+
+Purpose:
+
+- Prevents stale session where WebView still shows old host after settings change.
 
 ### 4) WebView URL settings and config support
 
@@ -130,6 +177,7 @@ Changes:
 - Added dependencies:
   - `webview_flutter_android`
   - `permission_handler`
+  - `flutter_compass`
 
 ### 7) DigitalTrack icon and store graphics migration
 
@@ -183,10 +231,26 @@ Navigation extension:
   - Friendly fallback page shown when localhost is unreachable
   - Fallback page no longer flickers/disappears
 
+- Native orientation verification completed:
+  - `DT_SENSOR` logs show native heading ingestion and application.
+  - `native-apply` strategy reaches `updateMapOrientation` on localhost page.
+
+- Localhost routing verification completed:
+  - `adb reverse tcp:8088 tcp:8088` configured.
+  - WebView runtime confirmed on `http://localhost:8088/...`.
+
+- Log noise reduction applied:
+  - Native heading push throttled in Flutter using min interval + min angular delta.
+  - JS diagnostics for `orientation` now deduplicated/throttled for near-identical samples.
+
 ## Known Operational Caveat
 
 - On physical Android devices, `localhost` points to the device itself.
 - If DigitalTrack server runs on developer PC, use PC LAN IP in `webview_url` instead of `localhost`.
+
+Additional note:
+
+- For USB-connected local testing, `adb reverse tcp:8088 tcp:8088` allows device `localhost:8088` to target host port 8088.
 
 ## Recommendations
 
