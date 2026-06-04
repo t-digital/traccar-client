@@ -1,193 +1,195 @@
 # REASUME DT Integration
 
 ## Scope
-This document summarizes the DigitalTrack WebView integration implemented in traccar-client.
 
-Goal:
-- Add a new optional WebView screen in traccar-client.
-- Reuse existing tracking stack already present in traccar-client.
-- Avoid implementing a second tracking service.
-- Keep compatibility with Android and iOS.
+This document summarizes the current DigitalTrack integration implemented in traccar-client.
+
+Goals:
+
+- Start the app directly on the DigitalTrack WebView welcome page.
+- Keep traccar-client tracking as the single tracking engine.
+- Provide a bridge between PWA and Flutter app navigation/actions.
+- Improve UX when localhost PWA is unreachable.
+- Port DigitalTrack Android icon and store graphic assets.
 
 Date:
-- 2026-06-03
 
-## Source Applications
+- 2026-06-04
 
-### DigitalTrackApp
-- Technology: Kotlin Android app.
-- Relevant behavior observed in DigitalTrackApp:
-  - Embedded WebView for map/navigation pages.
-  - JavaScript bridge exposed as Android and DigitalTrackNotification.
-  - Foreground location service with notification control.
-  - Session sync and Traccar-related helper calls from WebView.
+## Current Architecture
 
-### traccar-client
-- Technology: Flutter app.
-- Existing tracking stack (already present before integration):
-  - GeolocationService uses TraccarClientSdk.
-  - Tracking actions already available:
-    - start
-    - stop
-    - requestPosition
-    - isTracking
-    - logs access
-- Conclusion:
-  - No new native tracking engine required.
-  - WebView should call existing Flutter tracking APIs.
+### Source apps
 
-## Strategy Applied
+- DigitalTrackApp: Kotlin Android app with WebView + JS bridge + background tracking service.
+- traccar-client: Flutter app with existing TraccarClientSdk-based tracking.
 
-Chosen strategy:
-- Add a new Flutter WebView screen.
-- Introduce a lightweight JS compatibility bridge in Flutter WebView.
-- Map web commands to existing GeolocationService and TraccarClientSdk methods.
-- Add configurable WebView URL in app settings.
+### Applied principle
 
-Why this strategy:
-- Preserves traccar-client architecture.
-- Works on Android and iOS from a single Flutter code path.
-- Avoids duplicate tracking services and conflicting background behavior.
+- No duplicate native tracking service added in Flutter app.
+- WebView layer uses existing GeolocationService / TraccarClientSdk behavior.
 
-## Implemented Changes
+## Implemented Changes (Updated)
 
-### 1) Dependency added
+### 1) App startup flow changed to WebView-first
+
 File updated:
-- pubspec.yaml
+
+- lib/main.dart
 
 Change:
-- Added dependency webview_flutter: ^4.13.0
 
-### 2) New WebView screen
-File created:
+- First screen is now `DigitalTrackWebviewScreen(showAppBar: false)`.
+- WebView opens full screen without top bar at startup.
+
+### 2) WebView screen features (expanded)
+
+File updated:
+
 - lib/digitaltrack_webview_screen.dart
 
-Main features:
-- Loads URL from preference webview_url, fallback to https://digital-track.com/.
-- JavaScript enabled.
-- Navigation delegate with loading indicator behavior.
-- JS channel DigitalTrackApp for receiving commands from web content.
-- Compatibility injection script defines bridge objects expected by legacy pages:
-  - window.Android
-  - window.DigitalTrackNotification
-- Supported command mapping:
-  - startTracking -> GeolocationService.tracker.start(Preferences.buildConfig())
-  - stopTracking -> GeolocationService.tracker.stop()
-  - requestPosition -> GeolocationService.tracker.requestPosition(Preferences.buildConfig())
-  - restoreNotification -> GeolocationService.restartIfTracking()
-  - syncSession -> accepted and ignored safely in Flutter layer
-- Tracking state sync to web page every 10 seconds and on page finish:
-  - window.__digitalTrackNativeState = { trackingEnabled, configuredUrl }
-  - Calls window.onNativeTrackingState(...) if defined by page.
-- Toolbar actions:
-  - Refresh page
-  - Reload URL from latest settings
+Current features:
 
-Safety handling:
-- URL sanitation helper avoids invalid URL crashes and uses fallback.
-- Explicit returns in switch cases to prevent accidental fall-through.
+- Default URL uses preference `webview_url`.
+- Fallback URL set to `http://localhost:8088/`.
+- JavaScript bridge compatibility injected:
+  - `window.Android.*`
+  - `window.DigitalTrackNotification.*`
+- Web command handling:
+  - `startTracking`
+  - `stopTracking`
+  - `requestPosition`
+  - `restoreNotification`
+  - `syncSession` (no-op)
+  - `openTraccarClient` (opens Flutter traccar-client UI)
+- Tracking state push to web page:
+  - `window.__digitalTrackNativeState`
+  - optional callback `window.onNativeTrackingState(...)`
+- Flutter-only PWA injection:
+  - Adds `Traccar Client` button under `Strumenti` when loaded in Flutter WebView.
+- Android geolocation improvements:
+  - Uses Android webview geolocation prompt callback.
+  - Requests location permission (`locationWhenInUse`) at runtime.
+- Service worker behavior support attempt:
+  - Tries registration for localhost pages (`/service-worker.js`, fallback `/sw.js`).
 
-### 3) Main screen navigation
+### 3) Friendly offline/error UX (latest improvement)
+
 File updated:
-- lib/main_screen.dart
 
-Change:
-- Added a button opening DigitalTrackWebviewScreen.
+- lib/digitaltrack_webview_screen.dart
 
-### 4) New app preference for WebView URL
-File updated:
+Implemented:
+
+- Detects web load errors (for example `ERR_CONNECTION_REFUSED`).
+- Shows friendly full-screen fallback panel with:
+  - readable message
+  - localhost explanation for physical device scenario
+  - `Riprova` button
+  - `Apri Traccar Client` button
+- Error panel persistence fix:
+  - Prevents flicker/disappearance caused by intermediate WebView lifecycle events.
+
+### 4) WebView URL settings and config support
+
+Files updated:
+
 - lib/preferences.dart
+- lib/settings_screen.dart
+- lib/configuration_service.dart
 
 Changes:
-- Added key webview_url.
-- Added webview_url to allowList cache.
-- Added default value https://digital-track.com/.
 
-### 5) Settings UI for WebView URL
+- Added `webview_url` preference key and allowList entry.
+- Default `webview_url` now `http://localhost:8088/`.
+- Editable setting row available in settings.
+- URI config ingestion supports `webview_url`.
+
+### 5) Main screen navigation adjustments
+
 File updated:
-- lib/settings_screen.dart
 
-Change:
-- Added editable setting row:
-  - DigitalTrack WebView URL
-
-### 6) Configuration URI support
-File updated:
-- lib/configuration_service.dart
-
-Change:
-- applyUri now supports setting webview_url when provided in query params.
-
-## Files Modified
-- pubspec.yaml
-- lib/digitaltrack_webview_screen.dart (new)
 - lib/main_screen.dart
-- lib/preferences.dart
-- lib/settings_screen.dart
-- lib/configuration_service.dart
 
-## JavaScript Bridge Compatibility
+Changes:
 
-Implemented compatibility surface:
-- window.Android.restoreNotification()
-- window.Android.updateTraccarSession()
-- window.Android.requestSinglePosition()
-- window.Android.startTracking()
-- window.Android.stopTracking()
-- window.DigitalTrackNotification.restoreNotification()
+- Removed redundant WebView launcher button after moving to WebView-first startup.
+- Traccar section remains available via bridge button and fallback panel button.
 
-Behavior notes:
-- updateTraccarSession maps to syncSession command and is intentionally no-op in Flutter integration.
-- Session extraction/cookie parsing logic from Android native WebView is not reproduced in Flutter because tracking runtime in traccar-client already uses TraccarClientSdk configuration.
+### 6) Android permissions and dependencies for WebView geolocation
 
-## iOS Considerations
-- Integration is Flutter-level and therefore cross-platform.
-- Existing iOS Info.plist already contains NSAppTransportSecurity with NSAllowsArbitraryLoads true.
-- This allows HTTP/HTTPS targets for WebView in development and production contexts where applicable.
+Files updated:
 
-## Android Considerations
-- No new Android Activity/Service/MethodChannel added.
-- Existing Android tracking in TraccarClientSdk remains the single source of truth.
+- android/app/src/main/AndroidManifest.xml
+- pubspec.yaml
 
-## What Was Intentionally Not Added
-- No duplicate native tracking service in Kotlin/Swift.
-- No MethodChannel-based custom location engine.
-- No replacement of traccar-client tracking lifecycle.
+Changes:
 
-Reason:
-- Prevent duplicated background behavior and service conflicts.
+- Added permissions:
+  - `ACCESS_FINE_LOCATION`
+  - `ACCESS_COARSE_LOCATION`
+- Added dependencies:
+  - `webview_flutter_android`
+  - `permission_handler`
 
-## Validation Performed
-- Static diagnostics on modified Dart files and pubspec reported no errors.
+### 7) DigitalTrack icon and store graphics migration
 
-Environment limitation encountered:
-- Flutter CLI was not available in current terminal context during implementation validation.
-- Command attempt returned flutter: command not found.
+Resources ported into traccar-client:
 
-## Required Local Validation Steps
-Run inside traccar-client:
-1. flutter pub get
-2. flutter analyze
-3. flutter run (Android)
-4. flutter run (iOS)
+- Android launcher/adaptive icon resources in `android/app/src/main/res/...`
+- Store graphics copied to `android/store-graphics/`
 
-Functional checks:
-1. Open main screen and tap DigitalTrack WebView.
-2. Verify page loads from configured URL.
-3. From web page JS, call bridge methods and verify:
-   - startTracking starts tracker
-   - stopTracking stops tracker
-   - requestSinglePosition triggers position request
-4. Verify settings change for DigitalTrack WebView URL takes effect.
-5. Verify periodic native state updates are received by web page if onNativeTrackingState exists.
+Fixes applied during migration:
 
-## Known Gaps / Follow-up
-Potential follow-up if web app expects more native APIs:
-- Add additional bridge methods beyond the currently mapped set.
-- Add explicit structured result callbacks to JS for command success/failure.
-- Add stronger telemetry for bridge command usage.
+- Removed duplicate launcher resources (`ic_launcher.png` vs `ic_launcher.webp`).
+- Added missing color resource file:
+  - `android/app/src/main/res/values/ic_launcher_background.xml`
 
-## Operational Recommendation
-- Keep traccar-client tracking as the only background tracking implementation.
-- Treat DigitalTrack WebView as an optional UI layer consuming existing tracker actions.
-- Extend bridge surface only when required by real web page behavior.
+## JavaScript Bridge Surface
+
+Supported compatibility methods:
+
+- `window.Android.restoreNotification()`
+- `window.Android.updateTraccarSession()`
+- `window.Android.requestSinglePosition()`
+- `window.Android.startTracking()`
+- `window.Android.stopTracking()`
+- `window.DigitalTrackNotification.restoreNotification()`
+
+Navigation extension:
+
+- `window.DigitalTrackApp.postMessage('openTraccarClient')`
+
+## Platform Notes
+
+### Android
+
+- Build now succeeds after fixing SSL/cert environment and resource issues.
+- Current Kotlin plugin warnings are non-blocking and come from third-party plugins not yet migrated to Flutter built-in Kotlin.
+
+### iOS
+
+- WebView integration remains Flutter-level and cross-platform.
+- Existing ATS config allows HTTP/HTTPS targets where configured.
+
+## Validation Summary
+
+- Static diagnostics on modified Dart/manifest files: no errors.
+- Build blockers solved:
+  - SSL handshake / trust store environment
+  - Launcher resource duplicates
+  - Missing adaptive icon background color resource
+- Runtime UX verified:
+  - Full-screen startup WebView
+  - Friendly fallback page shown when localhost is unreachable
+  - Fallback page no longer flickers/disappears
+
+## Known Operational Caveat
+
+- On physical Android devices, `localhost` points to the device itself.
+- If DigitalTrack server runs on developer PC, use PC LAN IP in `webview_url` instead of `localhost`.
+
+## Recommendations
+
+- Keep traccar-client tracking as single source of truth.
+- Keep WebView as UI integration layer.
+- Extend bridge only when real PWA behavior requires additional methods.
