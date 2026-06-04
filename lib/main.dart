@@ -14,7 +14,6 @@ import 'configuration_service.dart';
 import 'digitaltrack_webview_screen.dart';
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';
-import 'main_screen.dart';
 import 'preferences.dart';
 
 final messengerKey = GlobalKey<ScaffoldMessengerState>();

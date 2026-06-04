@@ -348,9 +348,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   String _buildFriendlyErrorMessage(String? technicalMessage) {
     final isLocalhostTarget = _currentUrl.contains('localhost:8088');
     if (isLocalhostTarget) {
-      return 'Impossibile raggiungere la PWA su localhost:8088. '\
-          'Se usi un dispositivo fisico, localhost punta al telefono e non al PC. '\
-          'Avvia il server DigitalTrack sul PC e usa l\'IP LAN del PC nelle impostazioni WebView URL.';
+      return 'Impossibile raggiungere la PWA su localhost:8088. ';
     }
 
     if (technicalMessage == null || technicalMessage.trim().isEmpty) {
