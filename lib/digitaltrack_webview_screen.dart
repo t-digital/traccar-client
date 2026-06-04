@@ -177,8 +177,6 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     try {
       const script = '''
         (function() {
-          console.log('[DT_SESSION_SYNC_JS] Searching for user code...');
-
           function getCookie(name) {
             var cookies = (document.cookie || '').split(';');
             for (var i = 0; i < cookies.length; i++) {
@@ -202,42 +200,23 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
           }
 
           var cookieValue = getCookie('reg-user');
-          console.log('[DT_SESSION_SYNC_JS] From cookie "reg-user": ' + cookieValue);
           if (cookieValue) {
             return cookieValue;
           }
 
           try {
-            var allLocalStorageKeys = [];
-            for (var i = 0; i < localStorage.length; i++) {
-              allLocalStorageKeys.push(localStorage.key(i));
-            }
-            console.log('[DT_SESSION_SYNC_JS] localStorage keys: ' + JSON.stringify(allLocalStorageKeys));
-
             var fromLocalStorage = localStorage.getItem('reg-user-codice') || localStorage.getItem('reg-user') || '';
-            console.log('[DT_SESSION_SYNC_JS] From localStorage key: ' + fromLocalStorage);
             if (fromLocalStorage) {
               return fromLocalStorage;
             }
-          } catch (_) {
-            console.log('[DT_SESSION_SYNC_JS] localStorage access failed');
-          }
+          } catch (_) {}
 
           try {
-            var allSessionStorageKeys = [];
-            for (var i = 0; i < sessionStorage.length; i++) {
-              allSessionStorageKeys.push(sessionStorage.key(i));
-            }
-            console.log('[DT_SESSION_SYNC_JS] sessionStorage keys: ' + JSON.stringify(allSessionStorageKeys));
-
             var fromSessionStorage = sessionStorage.getItem('reg-user-codice') || sessionStorage.getItem('reg-user') || '';
-            console.log('[DT_SESSION_SYNC_JS] From sessionStorage key: ' + fromSessionStorage);
             if (fromSessionStorage) {
               return fromSessionStorage;
             }
-          } catch (_) {
-            console.log('[DT_SESSION_SYNC_JS] sessionStorage access failed');
-          }
+          } catch (_) {}
 
           try {
             var xhr = new XMLHttpRequest();
@@ -245,10 +224,8 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
             xhr.send('');
 
-            console.log('[DT_SESSION_SYNC_JS] session-code status: ' + xhr.status);
             if (xhr.status >= 200 && xhr.status < 300) {
               var payload = xhr.responseText || '';
-              console.log('[DT_SESSION_SYNC_JS] session-code payload: ' + payload);
               if (payload) {
                 try {
                   var parsed = JSON.parse(payload);
@@ -260,36 +237,26 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
                 }
               }
             }
-          } catch (_) {
-            console.log('[DT_SESSION_SYNC_JS] session-code request failed');
-          }
+          } catch (_) {}
 
-          console.log('[DT_SESSION_SYNC_JS] user code NOT FOUND');
           return '';
         })();
       ''';
 
       final result = await _controller.runJavaScriptReturningResult(script);
       final regUserCode = _extractRegUserCode(_extractJsString(result));
-      print('[DT_SESSION_SYNC] Extracted reg-user code: "$regUserCode"');
       if (regUserCode.isEmpty) {
-        print('[DT_SESSION_SYNC] Code is empty, skipping sync');
         return;
       }
 
       final currentId = (Preferences.instance.getString(Preferences.id) ?? '').trim();
-      print('[DT_SESSION_SYNC] Current device ID: "$currentId"');
-      print('[DT_SESSION_SYNC] Match: ${currentId == regUserCode}');
       if (currentId == regUserCode) {
-        print('[DT_SESSION_SYNC] IDs match, no update needed');
         return;
       }
 
-      print('[DT_SESSION_SYNC] Updating device ID from "$currentId" to "$regUserCode"');
       await Preferences.instance.setString(Preferences.id, regUserCode);
-      print('[DT_SESSION_SYNC] Device ID saved');
       await GeolocationService.restartIfTracking();
-      print('[DT_SESSION_SYNC] Tracking restarted if was active');
+      print('[DT_SESSION_SYNC] Device ID updated to "$regUserCode"');
     } catch (_) {
       // Ignore transient script errors while navigating.
     } finally {
