@@ -223,7 +223,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
       ''';
 
       final result = await _controller.runJavaScriptReturningResult(script);
-      final regUserCode = _extractJsString(result).trim();
+      final regUserCode = _extractRegUserCode(_extractJsString(result));
       if (regUserCode.isEmpty) {
         return;
       }
@@ -262,6 +262,58 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     }
 
     return text;
+  }
+
+  String _extractRegUserCode(String rawValue) {
+    final text = rawValue.trim();
+    if (text.isEmpty) {
+      return '';
+    }
+
+    dynamic decoded = text;
+    try {
+      decoded = jsonDecode(text);
+    } catch (_) {
+      // Keep plain text when not JSON.
+    }
+
+    if (decoded is String) {
+      final normalized = decoded.trim();
+      if (normalized.isNotEmpty) {
+        return normalized;
+      }
+    }
+
+    if (decoded is Map) {
+      final keyCandidates = <String>[
+        'code',
+        'codice',
+        'regUser',
+        'reg_user',
+        'userCode',
+        'user_code',
+        'id',
+        'identifier',
+        'deviceId',
+      ];
+
+      for (final key in keyCandidates) {
+        final value = decoded[key];
+        if (value is String && value.trim().isNotEmpty) {
+          return value.trim();
+        }
+        if (value is num) {
+          return value.toString();
+        }
+      }
+    }
+
+    // Fallback: use plain text only when it is not a JSON object/array representation.
+    if (!(text.startsWith('{') && text.endsWith('}')) && !(text.startsWith('[') && text.endsWith(']'))) {
+      return text;
+    }
+
+    return '';
   }
 
   void _startNativeHeadingBridge() {
