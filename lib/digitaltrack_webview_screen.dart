@@ -239,6 +239,31 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             console.log('[DT_SESSION_SYNC_JS] sessionStorage access failed');
           }
 
+          try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/rest/gui/session-code', false);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+            xhr.send('');
+
+            console.log('[DT_SESSION_SYNC_JS] session-code status: ' + xhr.status);
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var payload = xhr.responseText || '';
+              console.log('[DT_SESSION_SYNC_JS] session-code payload: ' + payload);
+              if (payload) {
+                try {
+                  var parsed = JSON.parse(payload);
+                  if (parsed && parsed.success && parsed.code) {
+                    return parsed.code;
+                  }
+                } catch (_) {
+                  // Ignore parse errors and continue.
+                }
+              }
+            }
+          } catch (_) {
+            console.log('[DT_SESSION_SYNC_JS] session-code request failed');
+          }
+
           console.log('[DT_SESSION_SYNC_JS] user code NOT FOUND');
           return '';
         })();
