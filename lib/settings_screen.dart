@@ -174,6 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           _buildListTile(AppLocalizations.of(context)!.idLabel, Preferences.id, false),
           _buildListTile(AppLocalizations.of(context)!.urlLabel, Preferences.url, false),
+          _buildListTile('DigitalTrack WebView URL', Preferences.webviewUrl, false),
           _buildAccuracyListTile(),
           _buildListTile(AppLocalizations.of(context)!.distanceLabel, Preferences.distance, true),
           if (isHighestAccuracy || Platform.isAndroid && distance == 0)
