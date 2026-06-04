@@ -177,7 +177,35 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     try {
       const script = '''
         (function() {
-          console.log('[DT_SESSION_SYNC_JS] Searching for reg-user-codice...');
+          console.log('[DT_SESSION_SYNC_JS] Searching for user code...');
+
+          function getCookie(name) {
+            var cookies = (document.cookie || '').split(';');
+            for (var i = 0; i < cookies.length; i++) {
+              var entry = cookies[i].trim();
+              if (!entry) {
+                continue;
+              }
+              var separator = entry.indexOf('=');
+              var key = separator >= 0 ? entry.substring(0, separator).trim() : entry;
+              if (key !== name) {
+                continue;
+              }
+              var value = separator >= 0 ? entry.substring(separator + 1) : '';
+              try {
+                return decodeURIComponent(value);
+              } catch (_) {
+                return value;
+              }
+            }
+            return '';
+          }
+
+          var cookieValue = getCookie('reg-user');
+          console.log('[DT_SESSION_SYNC_JS] From cookie "reg-user": ' + cookieValue);
+          if (cookieValue) {
+            return cookieValue;
+          }
 
           try {
             var allLocalStorageKeys = [];
@@ -185,8 +213,9 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
               allLocalStorageKeys.push(localStorage.key(i));
             }
             console.log('[DT_SESSION_SYNC_JS] localStorage keys: ' + JSON.stringify(allLocalStorageKeys));
-            var fromLocalStorage = localStorage.getItem('reg-user-codice') || '';
-            console.log('[DT_SESSION_SYNC_JS] From localStorage "reg-user-codice": ' + fromLocalStorage);
+
+            var fromLocalStorage = localStorage.getItem('reg-user-codice') || localStorage.getItem('reg-user') || '';
+            console.log('[DT_SESSION_SYNC_JS] From localStorage key: ' + fromLocalStorage);
             if (fromLocalStorage) {
               return fromLocalStorage;
             }
@@ -200,8 +229,9 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
               allSessionStorageKeys.push(sessionStorage.key(i));
             }
             console.log('[DT_SESSION_SYNC_JS] sessionStorage keys: ' + JSON.stringify(allSessionStorageKeys));
-            var fromSessionStorage = sessionStorage.getItem('reg-user-codice') || '';
-            console.log('[DT_SESSION_SYNC_JS] From sessionStorage "reg-user-codice": ' + fromSessionStorage);
+
+            var fromSessionStorage = sessionStorage.getItem('reg-user-codice') || sessionStorage.getItem('reg-user') || '';
+            console.log('[DT_SESSION_SYNC_JS] From sessionStorage key: ' + fromSessionStorage);
             if (fromSessionStorage) {
               return fromSessionStorage;
             }
@@ -209,7 +239,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             console.log('[DT_SESSION_SYNC_JS] sessionStorage access failed');
           }
 
-          console.log('[DT_SESSION_SYNC_JS] reg-user-codice NOT FOUND');
+          console.log('[DT_SESSION_SYNC_JS] user code NOT FOUND');
           return '';
         })();
       ''';
