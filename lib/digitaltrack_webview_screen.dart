@@ -31,6 +31,11 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   StreamSubscription<CompassEvent>? _nativeHeadingSubscription;
   double? _lastNativeHeadingDegrees;
   bool _nativeOrientationBridgeReady = false;
+  double? _lastNativeHeadingSentDegrees;
+  int _lastNativeHeadingSentAtMs = 0;
+
+  static const int _nativeHeadingMinIntervalMs = 250;
+  static const double _nativeHeadingMinDeltaDegrees = 0.3;
 
   @override
   void initState() {
@@ -139,8 +144,25 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
 
       final normalizedHeading = ((heading % 360.0) + 360.0) % 360.0;
       _lastNativeHeadingDegrees = normalizedHeading;
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final previousHeading = _lastNativeHeadingSentDegrees;
+      final delta = previousHeading == null ? 360.0 : _angularDistanceDegrees(normalizedHeading, previousHeading);
+      final elapsedMs = nowMs - _lastNativeHeadingSentAtMs;
+
+      if (elapsedMs < _nativeHeadingMinIntervalMs && delta < _nativeHeadingMinDeltaDegrees) {
+        return;
+      }
+
+      _lastNativeHeadingSentAtMs = nowMs;
+      _lastNativeHeadingSentDegrees = normalizedHeading;
       unawaited(_pushNativeHeadingToWeb(normalizedHeading));
     });
+  }
+
+  double _angularDistanceDegrees(double a, double b) {
+    final diff = (a - b).abs() % 360.0;
+    return diff > 180.0 ? 360.0 - diff : diff;
   }
 
   Future<void> _injectCompatibilityBridge() async {
