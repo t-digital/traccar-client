@@ -24,6 +24,8 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
   late final WebViewController _controller;
   late String _currentUrl;
   bool _isLoading = true;
+  bool _hasLoadError = false;
+  String _loadErrorMessage = '';
   Timer? _trackingSyncTimer;
 
   @override
@@ -40,14 +42,28 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
         NavigationDelegate(
           onPageStarted: (_) {
             if (!mounted) return;
-            setState(() => _isLoading = true);
+            setState(() {
+              _isLoading = true;
+              _hasLoadError = false;
+            });
           },
           onPageFinished: (_) async {
             await _injectCompatibilityBridge();
             await _injectFlutterAppEntryButton();
             await _pushTrackingStateToWeb();
             if (!mounted) return;
-            setState(() => _isLoading = false);
+            setState(() {
+              _isLoading = false;
+              _hasLoadError = false;
+            });
+          },
+          onWebResourceError: (error) {
+            if (!mounted) return;
+            setState(() {
+              _isLoading = false;
+              _hasLoadError = true;
+              _loadErrorMessage = _buildFriendlyErrorMessage(error.description);
+            });
           },
         ),
       )
@@ -320,7 +336,72 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
       Preferences.instance.getString(Preferences.webviewUrl),
       fallback: _currentUrl,
     );
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _hasLoadError = false;
+      });
+    }
     await _controller.loadRequest(Uri.parse(_currentUrl));
+  }
+
+  String _buildFriendlyErrorMessage(String? technicalMessage) {
+    final isLocalhostTarget = _currentUrl.contains('localhost:8088');
+    if (isLocalhostTarget) {
+      return 'Impossibile raggiungere la PWA su localhost:8088. '\
+          'Se usi un dispositivo fisico, localhost punta al telefono e non al PC. '\
+          'Avvia il server DigitalTrack sul PC e usa l\'IP LAN del PC nelle impostazioni WebView URL.';
+    }
+
+    if (technicalMessage == null || technicalMessage.trim().isEmpty) {
+      return 'La pagina non e disponibile in questo momento.';
+    }
+
+    return 'Errore nel caricamento della pagina: $technicalMessage';
+  }
+
+  Widget _buildFriendlyErrorPanel() {
+    return Container(
+      color: Colors.white,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.wifi_off, size: 48, color: Colors.black54),
+            const SizedBox(height: 12),
+            const Text(
+              'Pagina non disponibile',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _loadErrorMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.black87),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _reloadWithLatestSettings,
+              child: const Text('Riprova'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MainScreen()),
+                );
+              },
+              child: const Text('Apri Traccar Client'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _sanitizeUrl(String? raw, {required String fallback}) {
@@ -367,6 +448,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
               alignment: Alignment.topCenter,
               child: LinearProgressIndicator(minHeight: 2),
             ),
+          if (_hasLoadError) _buildFriendlyErrorPanel(),
         ],
       ),
     );
