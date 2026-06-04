@@ -505,6 +505,31 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
         function applyNativeHeading(heading, source) {
           var state = window.__dtNativeOrientationState;
 
+          function dispatchSyntheticOrientationEvents() {
+            try {
+              var eventTypes = ['deviceorientation', 'deviceorientationabsolute'];
+
+              for (var i = 0; i < eventTypes.length; i++) {
+                var evt = new Event(eventTypes[i]);
+
+                Object.defineProperty(evt, 'alpha', { value: heading, enumerable: true });
+                Object.defineProperty(evt, 'beta', { value: 0, enumerable: true });
+                Object.defineProperty(evt, 'gamma', { value: 0, enumerable: true });
+                Object.defineProperty(evt, 'absolute', { value: true, enumerable: true });
+                Object.defineProperty(evt, 'webkitCompassHeading', { value: heading, enumerable: true });
+                Object.defineProperty(evt, 'webkitCompassAccuracy', { value: 1, enumerable: true });
+                Object.defineProperty(evt, '__dtNativeSynthetic', { value: true, enumerable: true });
+                Object.defineProperty(evt, '__dtNativeSource', { value: source || 'native', enumerable: true });
+
+                window.dispatchEvent(evt);
+              }
+
+              return true;
+            } catch (_) {
+              return false;
+            }
+          }
+
           if (typeof window.updateMapOrientation === 'function') {
             window.updateMapOrientation(heading, source || 'native');
             return 'updateMapOrientation';
@@ -513,6 +538,10 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
           if (typeof window.simulateDeviceOrientation === 'function') {
             window.simulateDeviceOrientation(heading, source || 'native');
             return 'simulateDeviceOrientation';
+          }
+
+          if (dispatchSyntheticOrientationEvents()) {
+            return 'synthetic-deviceorientation';
           }
 
           try {
