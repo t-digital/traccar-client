@@ -178,9 +178,25 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
       const script = '''
         (function() {
           function getCookie(name) {
-            var escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            var match = document.cookie.match(new RegExp('(?:^|; )' + escaped + '=([^;]*)'));
-            return match ? decodeURIComponent(match[1]) : '';
+            var cookies = (document.cookie || '').split(';');
+            for (var i = 0; i < cookies.length; i++) {
+              var entry = cookies[i].trim();
+              if (!entry) {
+                continue;
+              }
+              var separator = entry.indexOf('=');
+              var key = separator >= 0 ? entry.substring(0, separator).trim() : entry;
+              if (key !== name) {
+                continue;
+              }
+              var value = separator >= 0 ? entry.substring(separator + 1) : '';
+              try {
+                return decodeURIComponent(value);
+              } catch (_) {
+                return value;
+              }
+            }
+            return '';
           }
 
           var value = getCookie('reg-user');
