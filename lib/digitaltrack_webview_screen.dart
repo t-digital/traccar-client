@@ -28,7 +28,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
     super.initState();
     _currentUrl = _sanitizeUrl(
       Preferences.instance.getString(Preferences.webviewUrl),
-      fallback: 'https://digital-track.com/',
+      fallback: 'http://localhost:8088/',
     );
 
     _controller = WebViewController()
