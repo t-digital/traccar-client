@@ -224,17 +224,25 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
 
       final result = await _controller.runJavaScriptReturningResult(script);
       final regUserCode = _extractRegUserCode(_extractJsString(result));
+      print('[DT_SESSION_SYNC] Extracted reg-user code: "$regUserCode"');
       if (regUserCode.isEmpty) {
+        print('[DT_SESSION_SYNC] Code is empty, skipping sync');
         return;
       }
 
       final currentId = (Preferences.instance.getString(Preferences.id) ?? '').trim();
+      print('[DT_SESSION_SYNC] Current device ID: "$currentId"');
+      print('[DT_SESSION_SYNC] Match: ${currentId == regUserCode}');
       if (currentId == regUserCode) {
+        print('[DT_SESSION_SYNC] IDs match, no update needed');
         return;
       }
 
+      print('[DT_SESSION_SYNC] Updating device ID from "$currentId" to "$regUserCode"');
       await Preferences.instance.setString(Preferences.id, regUserCode);
+      print('[DT_SESSION_SYNC] Device ID saved');
       await GeolocationService.restartIfTracking();
+      print('[DT_SESSION_SYNC] Tracking restarted if was active');
     } catch (_) {
       // Ignore transient script errors while navigating.
     } finally {
