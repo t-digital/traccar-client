@@ -199,25 +199,46 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             return '';
           }
 
+          console.log('[DT_SESSION_SYNC_JS] Searching for reg-user...');
+          console.log('[DT_SESSION_SYNC_JS] All cookies: ' + document.cookie);
+
           var value = getCookie('reg-user');
+          console.log('[DT_SESSION_SYNC_JS] From cookie "reg-user": ' + value);
           if (value) {
             return value;
           }
 
           try {
+            var allLocalStorageKeys = [];
+            for (var i = 0; i < localStorage.length; i++) {
+              allLocalStorageKeys.push(localStorage.key(i));
+            }
+            console.log('[DT_SESSION_SYNC_JS] localStorage keys: ' + JSON.stringify(allLocalStorageKeys));
             var fromLocalStorage = localStorage.getItem('reg-user') || '';
+            console.log('[DT_SESSION_SYNC_JS] From localStorage "reg-user": ' + fromLocalStorage);
             if (fromLocalStorage) {
               return fromLocalStorage;
             }
-          } catch (_) {}
+          } catch (_) {
+            console.log('[DT_SESSION_SYNC_JS] localStorage access failed');
+          }
 
           try {
+            var allSessionStorageKeys = [];
+            for (var i = 0; i < sessionStorage.length; i++) {
+              allSessionStorageKeys.push(sessionStorage.key(i));
+            }
+            console.log('[DT_SESSION_SYNC_JS] sessionStorage keys: ' + JSON.stringify(allSessionStorageKeys));
             var fromSessionStorage = sessionStorage.getItem('reg-user') || '';
+            console.log('[DT_SESSION_SYNC_JS] From sessionStorage "reg-user": ' + fromSessionStorage);
             if (fromSessionStorage) {
               return fromSessionStorage;
             }
-          } catch (_) {}
+          } catch (_) {
+            console.log('[DT_SESSION_SYNC_JS] sessionStorage access failed');
+          }
 
+          console.log('[DT_SESSION_SYNC_JS] reg-user NOT FOUND');
           return '';
         })();
       ''';
