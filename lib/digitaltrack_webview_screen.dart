@@ -238,50 +238,206 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
         }
 
         window.__dtSensorDiagnosticsInstalled = true;
+        window.__dtSensorDiagnosticsRehookCount = 0;
+        window.__dtSensorLastOrientationLogTs = 0;
 
         function logSensor(type, payload) {
           try {
-            console.log('[DT_SENSOR][' + type + ']', payload || {});
+            var text = '';
+            try {
+              text = JSON.stringify(payload || {});
+            } catch (_) {
+              text = String(payload || {});
+            }
+            console.log('[DT_SENSOR][' + type + '] ' + text);
           } catch (_) {}
         }
 
-        var originalWatchPosition = null;
-        try {
-          if (navigator && navigator.geolocation && navigator.geolocation.watchPosition) {
-            originalWatchPosition = navigator.geolocation.watchPosition.bind(navigator.geolocation);
-            navigator.geolocation.watchPosition = function(success, error, options) {
-              var wrappedSuccess = function(position) {
-                try {
-                  var heading = Number(position && position.coords ? position.coords.heading : NaN);
-                  var headingValid = Number.isFinite(heading) && heading >= 0;
-                  logSensor('position', {
-                    source: 'webview-geolocation',
-                    latitude: position && position.coords ? position.coords.latitude : null,
-                    longitude: position && position.coords ? position.coords.longitude : null,
-                    accuracyMeters: position && position.coords ? position.coords.accuracy : null,
-                    bearingDegrees: headingValid ? heading : null,
-                    bearingSource: headingValid ? 'gps-heading-sensor' : 'unknown-or-derived'
-                  });
-                } catch (_) {}
-                if (typeof success === 'function') {
-                  return success(position);
-                }
-              };
-              return originalWatchPosition(wrappedSuccess, error, options);
-            };
+        function maybeLogOrientation(type, payload, throttleMs) {
+          var now = Date.now();
+          if (now - (window.__dtSensorLastOrientationLogTs || 0) < (throttleMs || 0)) {
+            return;
           }
-        } catch (_) {}
-
-        var originalUpdateMapOrientation = window.updateMapOrientation;
-        if (typeof originalUpdateMapOrientation === 'function') {
-          window.updateMapOrientation = function(targetDegrees, source) {
-            logSensor('orientation', {
-              source: source || 'unknown',
-              targetBearingDegrees: targetDegrees
-            });
-            return originalUpdateMapOrientation.apply(this, arguments);
-          };
+          window.__dtSensorLastOrientationLogTs = now;
+          logSensor(type, payload || {});
         }
+
+        function wrapGeolocation() {
+          try {
+            if (!navigator || !navigator.geolocation) {
+              return;
+            }
+
+            var geo = navigator.geolocation;
+
+            if (typeof geo.watchPosition === 'function' && !geo.watchPosition.__dtWrapped) {
+              var originalWatchPosition = geo.watchPosition.bind(geo);
+              var wrappedWatchPosition = function(success, error, options) {
+                var wrappedSuccess = function(position) {
+                  try {
+                    var heading = Number(position && position.coords ? position.coords.heading : NaN);
+                    var headingValid = Number.isFinite(heading) && heading >= 0;
+                    logSensor('position', {
+                      source: 'webview-geolocation-watch',
+                      latitude: position && position.coords ? position.coords.latitude : null,
+                      longitude: position && position.coords ? position.coords.longitude : null,
+                      accuracyMeters: position && position.coords ? position.coords.accuracy : null,
+                      bearingDegrees: headingValid ? heading : null,
+                      bearingSource: headingValid ? 'gps-heading-sensor' : 'unknown-or-derived'
+                    });
+                  } catch (_) {}
+
+                  if (typeof success === 'function') {
+                    return success(position);
+                  }
+                };
+
+                return originalWatchPosition(wrappedSuccess, error, options);
+              };
+
+              wrappedWatchPosition.__dtWrapped = true;
+              geo.watchPosition = wrappedWatchPosition;
+            }
+
+            if (typeof geo.getCurrentPosition === 'function' && !geo.getCurrentPosition.__dtWrapped) {
+              var originalGetCurrentPosition = geo.getCurrentPosition.bind(geo);
+              var wrappedGetCurrentPosition = function(success, error, options) {
+                var wrappedSuccess = function(position) {
+                  try {
+                    var heading = Number(position && position.coords ? position.coords.heading : NaN);
+                    var headingValid = Number.isFinite(heading) && heading >= 0;
+                    logSensor('position', {
+                      source: 'webview-geolocation-once',
+                      latitude: position && position.coords ? position.coords.latitude : null,
+                      longitude: position && position.coords ? position.coords.longitude : null,
+                      accuracyMeters: position && position.coords ? position.coords.accuracy : null,
+                      bearingDegrees: headingValid ? heading : null,
+                      bearingSource: headingValid ? 'gps-heading-sensor' : 'unknown-or-derived'
+                    });
+                  } catch (_) {}
+
+                  if (typeof success === 'function') {
+                    return success(position);
+                  }
+                };
+
+                return originalGetCurrentPosition(wrappedSuccess, error, options);
+              };
+
+              wrappedGetCurrentPosition.__dtWrapped = true;
+              geo.getCurrentPosition = wrappedGetCurrentPosition;
+            }
+          } catch (_) {}
+        }
+
+        function wrapOrientation() {
+          try {
+            if (typeof window.updateMapOrientation !== 'function') {
+              return;
+            }
+
+            if (window.updateMapOrientation.__dtWrapped) {
+              return;
+            }
+
+            var originalUpdateMapOrientation = window.updateMapOrientation;
+            var wrappedUpdateMapOrientation = function(targetDegrees, source) {
+              maybeLogOrientation('orientation', {
+                source: source || 'unknown',
+                targetBearingDegrees: targetDegrees
+              }, 0);
+              return originalUpdateMapOrientation.apply(this, arguments);
+            };
+
+            wrappedUpdateMapOrientation.__dtWrapped = true;
+            window.updateMapOrientation = wrappedUpdateMapOrientation;
+          } catch (_) {}
+        }
+
+        function bindDeviceOrientationEvents() {
+          try {
+            if (window.__dtDeviceOrientationBound) {
+              return;
+            }
+
+            var handler = function(ev) {
+              var hasCompassHeading = Number.isFinite(Number(ev && ev.webkitCompassHeading));
+              var heading = hasCompassHeading ? Number(ev.webkitCompassHeading) : Number(ev && ev.alpha);
+
+              maybeLogOrientation('orientation-raw', {
+                source: hasCompassHeading ? 'deviceorientation-webkitCompassHeading' : 'deviceorientation-alpha',
+                alpha: Number.isFinite(Number(ev && ev.alpha)) ? Number(ev.alpha) : null,
+                beta: Number.isFinite(Number(ev && ev.beta)) ? Number(ev.beta) : null,
+                gamma: Number.isFinite(Number(ev && ev.gamma)) ? Number(ev.gamma) : null,
+                absolute: !!(ev && ev.absolute),
+                compassHeading: hasCompassHeading ? Number(ev.webkitCompassHeading) : null,
+                bearingDegrees: Number.isFinite(heading) ? heading : null
+              }, 800);
+            };
+
+            window.addEventListener('deviceorientation', handler, { passive: true });
+            window.addEventListener('deviceorientationabsolute', handler, { passive: true });
+            window.__dtDeviceOrientationBound = true;
+          } catch (_) {}
+        }
+
+        function wrapCandidateOrientationFunctions() {
+          try {
+            var names = [
+              'updateMapOrientation',
+              'updateCompassDirection',
+              'setMapBearing',
+              'setCompassRotation',
+              'updateCoordinateCompass'
+            ];
+
+            for (var i = 0; i < names.length; i++) {
+              var fnName = names[i];
+              var fn = window[fnName];
+              if (typeof fn !== 'function' || fn.__dtWrapped) {
+                continue;
+              }
+
+              var wrapped = function(name, originalFn) {
+                return function() {
+                  var args = Array.prototype.slice.call(arguments);
+                  maybeLogOrientation('orientation-fn', {
+                    functionName: name,
+                    args: args
+                  }, 0);
+                  return originalFn.apply(this, arguments);
+                };
+              }(fnName, fn);
+
+              wrapped.__dtWrapped = true;
+              window[fnName] = wrapped;
+            }
+          } catch (_) {}
+        }
+
+        logSensor('bridge', {
+          status: 'installed',
+          href: (window && window.location) ? window.location.href : 'unknown'
+        });
+
+        wrapGeolocation();
+        wrapOrientation();
+        bindDeviceOrientationEvents();
+        wrapCandidateOrientationFunctions();
+
+        // Page scripts may replace methods later; re-apply hooks for the first seconds.
+        var rehookTimer = setInterval(function() {
+          window.__dtSensorDiagnosticsRehookCount += 1;
+          wrapGeolocation();
+          wrapOrientation();
+          bindDeviceOrientationEvents();
+          wrapCandidateOrientationFunctions();
+
+          if (window.__dtSensorDiagnosticsRehookCount >= 30) {
+            clearInterval(rehookTimer);
+            logSensor('bridge', { status: 'stable' });
+          }
+        }, 1000);
       })();
     ''';
 
