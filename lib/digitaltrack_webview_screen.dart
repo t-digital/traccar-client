@@ -48,6 +48,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
           },
           onPageFinished: (_) async {
             await _injectCompatibilityBridge();
+            await _injectSensorDiagnosticsBridge();
             await _injectFlutterAppEntryButton();
             await _pushTrackingStateToWeb();
             if (!mounted) return;
@@ -223,6 +224,64 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
             clearInterval(interval);
           }
         }, 250);
+      })();
+    ''';
+
+    await _controller.runJavaScript(script);
+  }
+
+  Future<void> _injectSensorDiagnosticsBridge() async {
+    const script = '''
+      (function() {
+        if (window.__dtSensorDiagnosticsInstalled) {
+          return;
+        }
+
+        window.__dtSensorDiagnosticsInstalled = true;
+
+        function logSensor(type, payload) {
+          try {
+            console.log('[DT_SENSOR][' + type + ']', payload || {});
+          } catch (_) {}
+        }
+
+        var originalWatchPosition = null;
+        try {
+          if (navigator && navigator.geolocation && navigator.geolocation.watchPosition) {
+            originalWatchPosition = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+            navigator.geolocation.watchPosition = function(success, error, options) {
+              var wrappedSuccess = function(position) {
+                try {
+                  var heading = Number(position && position.coords ? position.coords.heading : NaN);
+                  var headingValid = Number.isFinite(heading) && heading >= 0;
+                  logSensor('position', {
+                    source: 'webview-geolocation',
+                    latitude: position && position.coords ? position.coords.latitude : null,
+                    longitude: position && position.coords ? position.coords.longitude : null,
+                    accuracyMeters: position && position.coords ? position.coords.accuracy : null,
+                    bearingDegrees: headingValid ? heading : null,
+                    bearingSource: headingValid ? 'gps-heading-sensor' : 'unknown-or-derived'
+                  });
+                } catch (_) {}
+                if (typeof success === 'function') {
+                  return success(position);
+                }
+              };
+              return originalWatchPosition(wrappedSuccess, error, options);
+            };
+          }
+        } catch (_) {}
+
+        var originalUpdateMapOrientation = window.updateMapOrientation;
+        if (typeof originalUpdateMapOrientation === 'function') {
+          window.updateMapOrientation = function(targetDegrees, source) {
+            logSensor('orientation', {
+              source: source || 'unknown',
+              targetBearingDegrees: targetDegrees
+            });
+            return originalUpdateMapOrientation.apply(this, arguments);
+          };
+        }
       })();
     ''';
 
