@@ -44,7 +44,6 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
             if (!mounted) return;
             setState(() {
               _isLoading = true;
-              _hasLoadError = false;
             });
           },
           onPageFinished: (_) async {
@@ -54,7 +53,6 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen> {
             if (!mounted) return;
             setState(() {
               _isLoading = false;
-              _hasLoadError = false;
             });
           },
           onWebResourceError: (error) {
