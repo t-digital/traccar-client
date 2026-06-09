@@ -165,6 +165,12 @@ Pulizia mapping (opzionale):
 adb -s RZCX11YCZLA reverse --remove tcp:8088
 ```
 
+Stop app sul device (per rilancio manuale):
+
+```bash
+adb -s RZCX11YCZLA shell am force-stop com.digitaltrack.mywebview
+```
+
 ## Test funzionale guidato start/stop tracking (Android)
 ### 1) Start tracking via deep link
 
