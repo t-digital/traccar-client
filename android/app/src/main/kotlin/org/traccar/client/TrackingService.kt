@@ -1,4 +1,4 @@
-package org.traccar.client
+package com.digitaltrack.mywebview
 
 import android.Manifest
 import android.app.Notification

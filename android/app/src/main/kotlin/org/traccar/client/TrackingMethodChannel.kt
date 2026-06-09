@@ -1,4 +1,4 @@
-package org.traccar.client
+package com.digitaltrack.mywebview
 
 import android.content.Context
 import android.content.Intent
