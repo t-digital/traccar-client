@@ -32,6 +32,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
   StreamSubscription<CompassEvent>? _nativeHeadingSubscription;
   double? _lastNativeHeadingDegrees;
   bool _nativeOrientationBridgeReady = false;
+  bool _isSyncingSessionId = false;
   double? _lastNativeHeadingSentDegrees;
   int _lastNativeHeadingSentAtMs = 0;
 
@@ -63,6 +64,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
             await _injectSensorDiagnosticsBridge();
             await _injectFlutterAppEntryButton();
             await _pushLatestNativeHeadingToWeb();
+            await _syncDeviceIdFromWebSession();
             await _pushTrackingStateToWeb();
             if (!mounted) return;
             setState(() {
@@ -93,6 +95,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
 
     _trackingSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       await _pushTrackingStateToWeb();
+      await _syncDeviceIdFromWebSession();
     });
   }
 
@@ -163,6 +166,176 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     }
 
     await _controller.loadRequest(Uri.parse(_currentUrl));
+  }
+
+  Future<void> _syncDeviceIdFromWebSession() async {
+    if (_isSyncingSessionId) {
+      return;
+    }
+
+    _isSyncingSessionId = true;
+    try {
+      const script = '''
+        (function() {
+          function getCookie(name) {
+            var cookies = (document.cookie || '').split(';');
+            for (var i = 0; i < cookies.length; i++) {
+              var entry = cookies[i].trim();
+              if (!entry) {
+                continue;
+              }
+              var separator = entry.indexOf('=');
+              var key = separator >= 0 ? entry.substring(0, separator).trim() : entry;
+              if (key !== name) {
+                continue;
+              }
+              var value = separator >= 0 ? entry.substring(separator + 1) : '';
+              try {
+                return decodeURIComponent(value);
+              } catch (_) {
+                return value;
+              }
+            }
+            return '';
+          }
+
+          var cookieValue = getCookie('reg-user');
+          if (cookieValue) {
+            return cookieValue;
+          }
+
+          try {
+            var fromLocalStorage = localStorage.getItem('reg-user-codice') || localStorage.getItem('reg-user') || '';
+            if (fromLocalStorage) {
+              return fromLocalStorage;
+            }
+          } catch (_) {}
+
+          try {
+            var fromSessionStorage = sessionStorage.getItem('reg-user-codice') || sessionStorage.getItem('reg-user') || '';
+            if (fromSessionStorage) {
+              return fromSessionStorage;
+            }
+          } catch (_) {}
+
+          try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/rest/gui/session-code', false);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+            xhr.send('');
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var payload = xhr.responseText || '';
+              if (payload) {
+                try {
+                  var parsed = JSON.parse(payload);
+                  if (parsed && parsed.success && parsed.code) {
+                    return parsed.code;
+                  }
+                } catch (_) {
+                  // Ignore parse errors and continue.
+                }
+              }
+            }
+          } catch (_) {}
+
+          return '';
+        })();
+      ''';
+
+      final result = await _controller.runJavaScriptReturningResult(script);
+      final regUserCode = _extractRegUserCode(_extractJsString(result));
+      if (regUserCode.isEmpty) {
+        return;
+      }
+
+      final currentId = (Preferences.instance.getString(Preferences.id) ?? '').trim();
+      if (currentId == regUserCode) {
+        return;
+      }
+
+      await Preferences.instance.setString(Preferences.id, regUserCode);
+      await GeolocationService.restartIfTracking();
+      print('[DT_SESSION_SYNC] Device ID updated to "$regUserCode"');
+    } catch (_) {
+      // Ignore transient script errors while navigating.
+    } finally {
+      _isSyncingSessionId = false;
+    }
+  }
+
+  String _extractJsString(Object? value) {
+    if (value == null) {
+      return '';
+    }
+
+    String text = value.toString().trim();
+    if (text.isEmpty || text == 'null' || text == 'undefined') {
+      return '';
+    }
+
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is String) {
+        return decoded;
+      }
+    } catch (_) {
+      // Keep original text when it is not a JSON-encoded string.
+    }
+
+    return text;
+  }
+
+  String _extractRegUserCode(String rawValue) {
+    final text = rawValue.trim();
+    if (text.isEmpty) {
+      return '';
+    }
+
+    dynamic decoded = text;
+    try {
+      decoded = jsonDecode(text);
+    } catch (_) {
+      // Keep plain text when not JSON.
+    }
+
+    if (decoded is String) {
+      final normalized = decoded.trim();
+      if (normalized.isNotEmpty) {
+        return normalized;
+      }
+    }
+
+    if (decoded is Map) {
+      final keyCandidates = <String>[
+        'code',
+        'codice',
+        'regUser',
+        'reg_user',
+        'userCode',
+        'user_code',
+        'id',
+        'identifier',
+        'deviceId',
+      ];
+
+      for (final key in keyCandidates) {
+        final value = decoded[key];
+        if (value is String && value.trim().isNotEmpty) {
+          return value.trim();
+        }
+        if (value is num) {
+          return value.toString();
+        }
+      }
+    }
+
+    // Fallback: use plain text only when it is not a JSON object/array representation.
+    if (!(text.startsWith('{') && text.endsWith('}')) && !(text.startsWith('[') && text.endsWith(']'))) {
+      return text;
+    }
+
+    return '';
   }
 
   void _startNativeHeadingBridge() {
@@ -317,8 +490,12 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         window.__dtSensorLastOrientationLogTs = 0;
         window.__dtSensorLastOrientationSource = null;
         window.__dtSensorLastOrientationBearing = null;
+        window.__dtSensorVerbose = false;
 
         function logSensor(type, payload) {
+          if (!window.__dtSensorVerbose && type !== 'bridge') {
+            return;
+          }
           try {
             var text = '';
             try {
@@ -568,6 +745,9 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         }
 
         function logNative(type, payload) {
+          if (!window.__dtSensorVerbose && type !== 'bridge-native' && type !== 'native-wins') {
+            return;
+          }
           try {
             console.log('[DT_SENSOR][' + type + '] ' + JSON.stringify(payload || {}));
           } catch (_) {}
@@ -818,8 +998,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
         await GeolocationService.restartIfTracking();
         return;
       case 'syncSession':
-        // Session cookie sync is only relevant in native DigitalTrack Android app.
-        // Ignore safely in Flutter integration.
+        await _syncDeviceIdFromWebSession();
         return;
       case 'openTraccarClient':
         if (!mounted) {
