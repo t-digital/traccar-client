@@ -1,0 +1,95 @@
+default_platform(:android)
+
+def detect_android_sdk_path
+  return ENV["ANDROID_SDK_ROOT"] if ENV["ANDROID_SDK_ROOT"].to_s.length > 0
+  return ENV["ANDROID_HOME"] if ENV["ANDROID_HOME"].to_s.length > 0
+
+  if Gem.win_platform?
+    windows_sdk = File.join(ENV.fetch("LOCALAPPDATA", ""), "Android", "Sdk")
+    return windows_sdk if windows_sdk.length > 0 && Dir.exist?(windows_sdk)
+  end
+
+  unix_sdk = File.expand_path("~/Android/Sdk")
+  return unix_sdk if Dir.exist?(unix_sdk)
+
+  nil
+end
+
+platform :android do
+  before_all do
+    sdk_path = detect_android_sdk_path
+    if sdk_path
+      ENV["ANDROID_HOME"] = sdk_path
+      ENV["ANDROID_SDK_ROOT"] = sdk_path
+
+      cmdline_tools = File.join(sdk_path, "cmdline-tools", "latest", "bin")
+      platform_tools = File.join(sdk_path, "platform-tools")
+      ENV["PATH"] = [cmdline_tools, platform_tools, ENV["PATH"]].join(File::PATH_SEPARATOR)
+    else
+      UI.important("Android SDK path not detected automatically. Set ANDROID_SDK_ROOT or ANDROID_HOME.")
+    end
+  end
+
+  desc "Runs all Android unit tests"
+  lane :test do
+    gradle(
+      task: "test",
+      project_dir: "android",
+      gradle_path: "android/gradlew"
+    )
+  end
+
+  desc "Builds a release AAB for beta distribution"
+  lane :beta do
+    gradle(
+      task: "clean bundleRelease",
+      project_dir: "android",
+      gradle_path: "android/gradlew",
+      properties: {
+        "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
+      }.compact
+    )
+  end
+
+  desc "Deploys a new version to Google Play beta track"
+  lane :deploy do
+    gradle(
+      task: "clean bundleRelease",
+      project_dir: "android",
+      gradle_path: "android/gradlew",
+      properties: {
+        "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
+      }.compact
+    )
+
+    upload_to_play_store(
+      track: "beta",
+      aab: lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH],
+      release_status: "completed",
+      skip_upload_apk: true,
+      skip_upload_metadata: false,
+      skip_upload_changelogs: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false
+    )
+  end
+
+  desc "Deploys a new version to Google Play internal track"
+  lane :internal do
+    gradle(
+      task: "clean bundleRelease",
+      project_dir: "android",
+      gradle_path: "android/gradlew",
+      properties: {
+        "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
+      }.compact
+    )
+
+    upload_to_play_store(
+      track: "internal",
+      aab: lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH],
+      release_status: "completed",
+      skip_upload_apk: true
+    )
+  end
+end

@@ -1,0 +1,11 @@
+GPS app and route planner for pedestrian, bicylcle, motorcycle and car.
+
+Waypoint and Turn by Turn indication.
+
+Helps drivers to measure distance, keep time between time controls, navigate with digital PDF roadbooks and Tripmaster.
+
+Found GPX itinerary and suggested track.
+
+Works with bluetooth controller.
+
+Travel with your friends and share positions in real-time.
