@@ -126,3 +126,50 @@ La migrazione cross-platform va pianificata come iniziativa dedicata, con focus 
 ## Stima complessiva
 - Implementazione tecnica: 6-10 giorni lavorativi.
 - Con validazione reale e rollout: 2-3 settimane calendario (in base a QA/beta).
+
+## Comandi operativi (Android Studio + run app)
+Comandi usati per preparare ed avviare l'app su Android:
+
+```bash
+cd "c:/Users/finamore_alessio/workspace/minesql/traccar-client"
+flutter --version
+flutter devices
+```
+
+Avvio Android Studio sul modulo Android:
+
+```bash
+cmd.exe /c start "" "C:\Program Files\Android\Android Studio\bin\studio64.exe" "c:\Users\finamore_alessio\workspace\minesql\traccar-client\android"
+```
+
+Install dipendenze e run su device Android collegato:
+
+```bash
+cd "c:/Users/finamore_alessio/workspace/minesql/traccar-client"
+flutter pub get
+flutter run -d RZCX11YCZLA
+```
+
+Nota: sostituire `RZCX11YCZLA` con l'ID del proprio device (`flutter devices`).
+
+## Test funzionale guidato start/stop tracking (Android)
+### 1) Start tracking via deep link
+
+```bash
+adb -s RZCX11YCZLA shell am start -a android.intent.action.VIEW -d "com.digitaltrack.mywebview://action/start" com.digitaltrack.mywebview
+adb -s RZCX11YCZLA shell dumpsys activity services com.digitaltrack.mywebview | sed -n '1,220p'
+```
+
+Esito atteso:
+- Presenza di `.TrackingService` nei servizi attivi.
+- `isForeground=true` e `foregroundId=1` nel blocco del service.
+
+### 2) Stop tracking via deep link
+
+```bash
+adb -s RZCX11YCZLA shell am start -a android.intent.action.VIEW -d "com.digitaltrack.mywebview://action/stop" com.digitaltrack.mywebview
+adb -s RZCX11YCZLA shell dumpsys activity services com.digitaltrack.mywebview | sed -n '1,220p'
+```
+
+Esito atteso:
+- Assenza di `.TrackingService` nei servizi attivi (restano eventuali altri service dell'app, ad es. Firebase messaging o WebView sandbox).
