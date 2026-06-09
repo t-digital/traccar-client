@@ -152,6 +152,19 @@ flutter run -d RZCX11YCZLA
 
 Nota: sostituire `RZCX11YCZLA` con l'ID del proprio device (`flutter devices`).
 
+Se il server web gira in locale (es. `localhost:8088`), abilitare il port forwarding ADB prima del run:
+
+```bash
+adb -s RZCX11YCZLA reverse tcp:8088 tcp:8088
+adb -s RZCX11YCZLA reverse --list
+```
+
+Pulizia mapping (opzionale):
+
+```bash
+adb -s RZCX11YCZLA reverse --remove tcp:8088
+```
+
 ## Test funzionale guidato start/stop tracking (Android)
 ### 1) Start tracking via deep link
 
