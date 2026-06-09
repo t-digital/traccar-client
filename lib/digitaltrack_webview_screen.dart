@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -38,6 +39,8 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
 
   static const int _nativeHeadingMinIntervalMs = 250;
   static const double _nativeHeadingMinDeltaDegrees = 0.3;
+  static const MethodChannel _hardwareKeyChannel =
+      MethodChannel('com.digitaltrack.mywebview/hardware_keys');
 
   @override
   void initState() {
@@ -92,6 +95,7 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     _configurePlatformSpecificWebView();
     _ensureLocationPermissionForWebView();
     _startNativeHeadingBridge();
+    _hardwareKeyChannel.setMethodCallHandler(_handleNativeHardwareKey);
 
     _trackingSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       await _pushTrackingStateToWeb();
@@ -137,7 +141,41 @@ class _DigitalTrackWebviewScreenState extends State<DigitalTrackWebviewScreen>
     WidgetsBinding.instance.removeObserver(this);
     _trackingSyncTimer?.cancel();
     _nativeHeadingSubscription?.cancel();
+    _hardwareKeyChannel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  Future<void> _handleNativeHardwareKey(MethodCall call) async {
+    if (call.method != 'onHardwareKey') {
+      return;
+    }
+
+    final payload = (call.arguments as Map?)?.cast<dynamic, dynamic>() ?? const {};
+    final key = payload['key']?.toString();
+    final keyCode = (payload['keyCode'] as num?)?.toInt();
+    if (key == null || keyCode == null) {
+      return;
+    }
+
+    final escapedKey = _escapeJsString(key);
+    final script = '''
+      (function() {
+        var event = new KeyboardEvent('keydown', {
+          key: '$escapedKey',
+          keyCode: $keyCode,
+          which: $keyCode,
+          bubbles: true,
+          cancelable: true
+        });
+        document.dispatchEvent(event);
+      })();
+    ''';
+
+    try {
+      await _controller.runJavaScript(script);
+    } catch (_) {
+      // Ignore transient errors during navigation/dispose.
+    }
   }
 
   @override
