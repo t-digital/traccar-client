@@ -39,6 +39,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["TS_BG_GEO_LICENSE"] =
+            ((project.findProperty("TS_BG_GEO_LICENSE") as String?)
+                ?: System.getenv("TS_BG_GEO_LICENSE")
+                ?: "")
     }
 
     signingConfigs {
