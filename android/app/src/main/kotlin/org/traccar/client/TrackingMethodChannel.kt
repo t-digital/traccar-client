@@ -44,7 +44,9 @@ object TrackingMethodChannel {
             "requestPosition" -> {
                 val config = call.arguments as? Map<*, *>
                 val intent = buildIntent(context, TrackingService.ACTION_REQUEST_POSITION, config)
-                context.startForegroundService(intent)
+                // One-shot position does not enter foreground mode in the service,
+                // so it must not be started with startForegroundService.
+                context.startService(intent)
                 addLog("REQUEST_POSITION")
                 result.success(null)
             }
