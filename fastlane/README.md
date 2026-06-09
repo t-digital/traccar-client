@@ -19,5 +19,5 @@ Lane disponibili
 4. `fastlane android internal`: genera AAB e pubblica su track `internal`.
 
 Note
-1. Il package name usato per Play Store e `org.traccar.client`.
+1. Il package name usato per Play Store e `com.digitaltrack.mywebview`.
 2. Il Fastfile rileva automaticamente Android SDK da `ANDROID_SDK_ROOT`, `ANDROID_HOME` o path standard locale.

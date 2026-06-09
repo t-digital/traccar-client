@@ -85,11 +85,11 @@ jobs:
           script: |
             adb wait-for-device
             adb install -r app-release.apk
-            adb shell am start -W -n org.traccar.client/org.traccar.client.MainActivity
+            adb shell am start -W -n com.digitaltrack.mywebview/com.digitaltrack.mywebview.MainActivity
             sleep 10
             adb shell screencap -p /sdcard/launch.png
             adb pull /sdcard/launch.png launch.png
-            adb shell pidof org.traccar.client > /dev/null || { echo "App process not running after launch — crashed."; exit 1; }
+            adb shell pidof com.digitaltrack.mywebview > /dev/null || { echo "App process not running after launch — crashed."; exit 1; }
 
       - uses: actions/upload-artifact@v5
         with:
@@ -110,7 +110,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: org.traccar.client
+          packageName: com.digitaltrack.mywebview
           releaseFiles: apk/app-release.apk
           track: production
           status: completed
