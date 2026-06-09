@@ -1,5 +1,15 @@
-package com.digitaltrack.mywebview
+package org.traccar.client
 
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TrackingMethodChannel.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                TrackingMethodChannel.handle(this, call, result)
+            }
+    }
+}

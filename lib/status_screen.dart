@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:traccar_client_sdk/traccar_client_sdk.dart';
 
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';

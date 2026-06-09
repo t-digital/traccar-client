@@ -39,10 +39,6 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["TS_BG_GEO_LICENSE"] =
-            ((project.findProperty("TS_BG_GEO_LICENSE") as String?)
-                ?: System.getenv("TS_BG_GEO_LICENSE")
-                ?: "")
     }
 
     signingConfigs {
@@ -71,4 +67,9 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 }

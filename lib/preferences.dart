@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
-import 'package:traccar_client_sdk/traccar_client_sdk.dart';
 
 class Preferences {
   static Future<void>? _initFuture;
@@ -49,24 +48,19 @@ class Preferences {
     }
   }
 
-  static Config buildConfig() {
-    return Config(
-      serverUrl: instance.getString(url) ?? '',
-      deviceId: instance.getString(id) ?? '',
-      location: LocationConfig(
-        accuracy: switch (instance.getString(accuracy)) {
-          'highest' => Accuracy.highest,
-          'high' => Accuracy.high,
-          'low' => Accuracy.low,
-          _ => Accuracy.medium,
-        },
-        distanceMeters: instance.getInt(distance) ?? 75,
-        intervalSeconds: instance.getInt(interval) ?? 300,
-        angleDegrees: instance.getInt(angle) ?? 0,
-        stopDetection: instance.getBool(stopDetection) ?? true,
-      ),
-      wakeLock: instance.getBool(wakelock) ?? false,
-      buffer: instance.getBool(buffer) ?? true,
-    );
+  /// Returns a config map consumed by [NativeTracker] via MethodChannel.
+  static Map<String, dynamic> buildConfig() {
+    return {
+      'serverUrl': instance.getString(url) ?? '',
+      'deviceId': instance.getString(id) ?? '',
+      'accuracy': instance.getString(accuracy) ?? 'medium',
+      'intervalSeconds': instance.getInt(interval) ?? 300,
+      'distanceMeters': instance.getInt(distance) ?? 75,
+      'angleDegrees': instance.getInt(angle) ?? 0,
+      'stopDetection': instance.getBool(stopDetection) ?? true,
+      'wakeLock': instance.getBool(wakelock) ?? false,
+      'buffer': instance.getBool(buffer) ?? true,
+    };
   }
 }
+
