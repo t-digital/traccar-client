@@ -61,3 +61,68 @@ Stack consigliato:
 ## Raccomandazione attuale
 Per il momento e corretto mantenere Kotlin + servizio nativo Android (controllo massimo e continuita operativa).
 La migrazione cross-platform va pianificata come iniziativa dedicata, con focus primario sul supporto iOS e validazione runtime su campo.
+
+## Roadmap operativa (proposta)
+### Fase 0 - Preparazione e baseline
+- Durata stimata: 0.5-1 giorno.
+- Attivita:
+  - Definire metriche baseline su backend nativo (stabilita tracking, invii/ora, crash, batteria).
+  - Congelare API pubblica di `GeolocationService` (`start`, `stop`, `requestPosition`, `isTracking`, log).
+  - Preparare piano test su dispositivi reali (Android + iOS).
+- Exit criteria:
+  - Dashboard baseline disponibile.
+  - Casi test minimi approvati.
+
+### Fase 1 - Introduzione backend Flutter dietro feature flag
+- Durata stimata: 1-2 giorni.
+- Attivita:
+  - Aggiungere flag runtime/config (`trackingBackend = native|flutter`).
+  - Implementare adapter Flutter mantenendo l'interfaccia corrente di `GeolocationService`.
+  - Integrare plugin scelti (`geolocator` + `flutter_foreground_task` + eventuale `background_fetch/workmanager`).
+- Exit criteria:
+  - Build Android/iOS compilano con backend Flutter abilitabile/disabilitabile.
+  - Nessuna regressione sui flussi UI principali.
+
+### Fase 2 - Hardening Android
+- Durata stimata: 1-2 giorni.
+- Attivita:
+  - Verificare comportamento foreground in app killata, reboot, schermo spento.
+  - Confrontare frequenza invio e consumo batteria contro baseline nativa Kotlin.
+  - Allineare notifiche e azioni rapide (start/stop/sos).
+- Exit criteria:
+  - Stabilita equivalente al backend nativo entro soglia concordata.
+  - Deviazione batteria entro limite accettabile.
+
+### Fase 3 - Hardening iOS
+- Durata stimata: 2-3 giorni.
+- Attivita:
+  - Configurare `Info.plist` e background modes location.
+  - Testare permessi Always/WhenInUse e flussi di denial/re-enable.
+  - Verificare continuita tracking in background reale (non simulatore).
+- Exit criteria:
+  - Tracking iOS affidabile sui device target.
+  - Nessun blocco noto rispetto alle policy Apple.
+
+### Fase 4 - Beta interna e rollout controllato
+- Durata stimata: 2-4 giorni.
+- Attivita:
+  - Attivare backend Flutter per QA interno e poi gruppo beta ristretto.
+  - Monitorare crash, percentuale invii riusciti, latenza e consumo.
+  - Raccolta feedback da casi d'uso reali (guida lunga, segnale scarso, multitasking).
+- Exit criteria:
+  - KPI stabili per almeno una finestra di osservazione concordata.
+  - Nessun bug bloccante aperto.
+
+### Fase 5 - Switch graduale e deprecazione Kotlin
+- Durata stimata: 1-2 giorni + osservazione.
+- Attivita:
+  - Portare default su backend Flutter mantenendo fallback native.
+  - Dopo stabilizzazione, pianificare rimozione del servizio Kotlin non piu usato.
+  - Pulizia codice, dipendenze e documentazione finale.
+- Exit criteria:
+  - Backend Flutter default in produzione senza regressioni critiche.
+  - Piano rollback documentato e verificato.
+
+## Stima complessiva
+- Implementazione tecnica: 6-10 giorni lavorativi.
+- Con validazione reale e rollout: 2-3 settimane calendario (in base a QA/beta).
