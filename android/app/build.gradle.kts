@@ -72,4 +72,5 @@ flutter {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("androidx.fragment:fragment-ktx:1.6.2")
 }
