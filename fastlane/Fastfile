@@ -15,8 +15,35 @@ def detect_android_sdk_path
   nil
 end
 
+def detect_java_home
+  return ENV["JAVA_HOME"] if ENV["JAVA_HOME"].to_s.length > 0 && Dir.exist?(ENV["JAVA_HOME"])
+
+  if Gem.win_platform?
+    candidates = [
+      File.join(ENV.fetch("PROGRAMFILES", "C:/Program Files"), "Android", "Android Studio", "jbr"),
+      File.join(ENV.fetch("LOCALAPPDATA", ""), "Programs", "Eclipse Adoptium", "jdk-21.0.8.9-hotspot"),
+      File.join(ENV.fetch("PROGRAMFILES", "C:/Program Files"), "Eclipse Adoptium", "jdk-21.0.8.9-hotspot"),
+      File.join(ENV.fetch("PROGRAMFILES", "C:/Program Files"), "Eclipse Adoptium", "jdk-11.0.28.6-hotspot")
+    ]
+    detected = candidates.find { |path| path.to_s.length > 0 && File.exist?(File.join(path, "bin", "java.exe")) }
+    return detected if detected
+  end
+
+  nil
+end
+
 platform :android do
   before_all do
+    java_home = detect_java_home
+    if java_home
+      ENV["JAVA_HOME"] = java_home
+      java_bin = Gem.win_platform? ? File.join(java_home, "bin") : File.join(java_home, "bin")
+      ENV["PATH"] = [java_bin, ENV["PATH"]].join(File::PATH_SEPARATOR)
+      UI.message("Using JAVA_HOME=#{java_home}")
+    else
+      UI.important("JAVA_HOME not detected automatically. Set JAVA_HOME to a 64-bit JDK (17+).")
+    end
+
     sdk_path = detect_android_sdk_path
     if sdk_path
       ENV["ANDROID_HOME"] = sdk_path
@@ -35,16 +62,18 @@ platform :android do
     gradle(
       task: "test",
       project_dir: "android",
-      gradle_path: "android/gradlew"
+      gradle_path: "gradlew",
+      flags: "--no-daemon --max-workers=2"
     )
   end
 
   desc "Builds a release AAB for beta distribution"
   lane :beta do
     gradle(
-      task: "clean bundleRelease",
+      task: "bundleRelease",
       project_dir: "android",
-      gradle_path: "android/gradlew",
+      gradle_path: "gradlew",
+      flags: "--no-daemon --max-workers=2",
       properties: {
         "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
       }.compact
@@ -54,9 +83,10 @@ platform :android do
   desc "Deploys a new version to Google Play beta track"
   lane :deploy do
     gradle(
-      task: "clean bundleRelease",
+      task: "bundleRelease",
       project_dir: "android",
-      gradle_path: "android/gradlew",
+      gradle_path: "gradlew",
+      flags: "--no-daemon --max-workers=2",
       properties: {
         "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
       }.compact
@@ -77,9 +107,10 @@ platform :android do
   desc "Deploys a new version to Google Play internal track"
   lane :internal do
     gradle(
-      task: "clean bundleRelease",
+      task: "bundleRelease",
       project_dir: "android",
-      gradle_path: "android/gradlew",
+      gradle_path: "gradlew",
+      flags: "--no-daemon --max-workers=2",
       properties: {
         "android.sdk.path" => ENV["ANDROID_SDK_ROOT"]
       }.compact
