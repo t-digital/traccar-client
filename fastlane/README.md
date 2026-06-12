@@ -1,23 +1,56 @@
-fastlane Android deploy (traccar-client)
+fastlane documentation
 ----
 
-Questa configurazione replica la procedura di deploy Android Store usata in DigitalTrackApp, adattata al progetto Flutter `traccar-client`.
+# Installation
 
-Prerequisiti
-1. Gemma `fastlane` installata.
-2. Service account Google Play con file JSON disponibile.
-3. Firma release Android configurata in `environment/key.properties`.
+Make sure you have the latest version of the Xcode command line tools installed:
 
-Configurazione credenziali Play Store
-1. Opzione consigliata: imposta variabile ambiente `SUPPLY_JSON_KEY` con path assoluto del JSON.
-2. Opzione alternativa: copia il file in `fastlane/google-play-service-account.json`.
+```sh
+xcode-select --install
+```
 
-Lane disponibili
-1. `fastlane android test`: esegue test Android via Gradle.
-2. `fastlane android beta`: genera AAB release.
-3. `fastlane android deploy`: genera AAB e pubblica su track `beta`.
-4. `fastlane android internal`: genera AAB e pubblica su track `internal`.
+For _fastlane_ installation instructions, see [Installing _fastlane_](https://docs.fastlane.tools/#installing-fastlane)
 
-Note
-1. Il package name usato per Play Store e `com.digitaltrack.mywebview`.
-2. Il Fastfile rileva automaticamente Android SDK da `ANDROID_SDK_ROOT`, `ANDROID_HOME` o path standard locale.
+# Available Actions
+
+## Android
+
+### android test
+
+```sh
+[bundle exec] fastlane android test
+```
+
+Runs all Android unit tests
+
+### android beta
+
+```sh
+[bundle exec] fastlane android beta
+```
+
+Builds a release AAB for beta distribution
+
+### android deploy
+
+```sh
+[bundle exec] fastlane android deploy
+```
+
+Deploys a new version to Google Play beta track
+
+### android internal
+
+```sh
+[bundle exec] fastlane android internal
+```
+
+Deploys a new version to Google Play internal track
+
+----
+
+This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.
+
+More information about _fastlane_ can be found on [fastlane.tools](https://fastlane.tools).
+
+The documentation of _fastlane_ can be found on [docs.fastlane.tools](https://docs.fastlane.tools).
