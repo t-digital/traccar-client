@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
@@ -10,11 +11,36 @@ import 'geolocation_service.dart';
 import 'preferences.dart';
 
 class PushService {
+  static const _tokenRetryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+  ];
+
   static Future<void> init() async {
     await FirebaseMessaging.instance.requestPermission();
     FirebaseMessaging.onBackgroundMessage(pushServiceBackgroundHandler);
     FirebaseMessaging.onMessage.listen(_onMessage);
     FirebaseMessaging.instance.onTokenRefresh.listen(_uploadToken);
+    unawaited(_syncTokenWithRetry());
+  }
+
+  static Future<void> _syncTokenWithRetry() async {
+    for (var attempt = 0; attempt <= _tokenRetryDelays.length; attempt++) {
+      try {
+        await _uploadToken(await FirebaseMessaging.instance.getToken());
+        return;
+      } catch (error) {
+        if (attempt == _tokenRetryDelays.length) {
+          developer.log('Failed to get notification token', error: error);
+          return;
+        }
+        await Future<void>.delayed(_tokenRetryDelays[attempt]);
+      }
+    }
+  }
+
+  static Future<void> refreshToken() async {
     try {
       await _uploadToken(await FirebaseMessaging.instance.getToken());
     } catch (error) {
