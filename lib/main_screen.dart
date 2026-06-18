@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
-import 'package:traccar_client/main.dart';
-import 'package:traccar_client/password_service.dart';
-import 'package:traccar_client/preferences.dart';
+import 'package:digital_track_client/main.dart';
+import 'package:digital_track_client/password_service.dart';
+import 'package:digital_track_client/preferences.dart';
 
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';

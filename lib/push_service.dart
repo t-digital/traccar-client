@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:traccar_client/password_service.dart';
+import 'package:digital_track_client/password_service.dart';
 
 import 'geolocation_service.dart';
 import 'preferences.dart';

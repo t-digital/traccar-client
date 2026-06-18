@@ -1,5 +1,5 @@
-name: traccar_client
-description: "Traccar Client"
+name: digital_track_client
+description: "Digital Track Client"
 publish_to: 'none'
 version: 9.7.21+138
 
